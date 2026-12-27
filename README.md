@@ -1,5 +1,6 @@
-# Credit Card Fraud Detection Using Machine Learning
+<!-- 💳 Credit Card Fraud Detection Using Machine Learning -->
 📌 Project Overview
+
 Credit Card Fraud Detection is a Machine Learning-based application designed to identify fraudulent credit card transactions and distinguish them from legitimate transactions.
 
 This project uses machine learning algorithms to analyze transaction data and predict potentially fraudulent activities.
@@ -23,7 +24,6 @@ HTML
 CSS
 SQLite (if configured)
 📂 Project Structure
-
 text
 Credit-Card-Fraud-Detection/
 │
@@ -41,23 +41,24 @@ Credit-Card-Fraud-Detection/
 ├── requirements.txt
 ├── .gitignore
 └── README.md
+
 ⚙️ Installation
 Clone the repository:
-
 bash
 git clone YOUR_GITHUB_REPOSITORY_URL
-Navigate to the project directory:
 
+Navigate to the project directory:
 bash
 cd Credit-Card-Fraud-Detection
-Install the required dependencies:
 
+Install the required dependencies:
 bash
 pip install -r requirements.txt
-Run the Flask application:
 
+Run the Flask application:
 bash
 python app.py
+
 Open the application in your browser using the local URL displayed in the terminal.
 📊 Machine Learning Workflow
 Data Collection
@@ -87,3 +88,10 @@ Real-time fraud detection.
 Improved model performance.
 Cloud deployment.
 Advanced transaction monitoring.
+👩‍💻 Author
+
+Your Name
+
+📄 License
+
+This project is developed for educational and learning purposes.
