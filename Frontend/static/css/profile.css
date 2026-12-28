@@ -1,0 +1,131 @@
+
+/* PROFILE PAGE */
+
+.profile-box {
+    max-width: 750px;
+    width: 100%;
+    margin: 0 auto 25px;
+    padding: 38px;
+    background: #ffffff;
+    border-radius: 12px;
+}
+
+.profile-box h1 {
+    font-size: 27px;
+    margin-bottom: 28px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid #dce6f2;
+    color: #263b5b;
+}
+
+/* PROFILE DETAILS */
+
+.profile-details {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.profile-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 18px 20px;
+    background: #f5f8ff;
+    border: 1px solid #dce6f2;
+    border-radius: 9px;
+    min-width: 0;
+}
+
+.profile-detail b {
+    font-size: 13px;
+    color: #66809f;
+}
+
+.profile-detail span {
+    color: #263b5b;
+    font-size: 15px;
+    overflow-wrap: anywhere;
+}
+
+/* DIVIDER */
+
+.profile-divider {
+    border-top: 1px solid #dce6f2;
+    margin: 30px 0;
+}
+
+/* UPDATE PROFILE */
+
+.update-profile h2 {
+    font-size: 20px;
+    margin-bottom: 8px;
+    color: #263b5b;
+}
+
+.update-profile p {
+    color: #71839b;
+    font-size: 13px;
+    margin-bottom: 22px;
+}
+
+.update-profile label {
+    display: block;
+    color: #405775;
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 9px;
+}
+
+.update-profile input {
+    display: block;
+    width: 100%;
+    padding: 14px;
+    background: #f5f8ff;
+    color: #263b5b;
+    border: 1px solid #cbdcf2;
+    border-radius: 7px;
+    margin-bottom: 18px;
+    font-size: 14px;
+    outline: none;
+}
+
+.update-profile input:focus {
+    border-color: #4385dc;
+    box-shadow: 0 0 0 3px #4385dc20;
+}
+
+/* UPDATE BUTTON */
+
+.update-profile button {
+    background: #4385dc;
+    color: white;
+    border: none;
+    border-radius: 7px;
+    padding: 13px 22px;
+    font-size: 14px;
+    font-weight: 650;
+    cursor: pointer;
+    transition: .2s;
+}
+
+.update-profile button:hover {
+    background: #2868b9;
+}
+
+/* RESPONSIVE */
+
+@media(max-width: 650px) {
+
+    .profile-box {
+        padding: 22px;
+    }
+
+    .profile-box h1 {
+        font-size: 24px;
+    }
+
+    .update-profile button {
+        width: 100%;
+    }
+}

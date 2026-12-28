@@ -7,6 +7,15 @@ import numpy as np
 import joblib, os, io, csv
 from datetime import datetime
 
+import secrets
+import hashlib
+import hmac
+import smtplib
+import time
+
+from email.message import EmailMessage
+
+
 
 app = Flask(__name__, template_folder="Frontend/templates", static_folder="Frontend/static")
 app.secret_key = os.environ.get("SECRET_KEY", "change-this-creditguard-secret")
@@ -27,18 +36,32 @@ print("Model features:", model.n_features_in_)
 print("Scaler features:", scaler.n_features_in_)
 print("Anomaly features:", anomaly_model.n_features_in_)
 
-def query_db(sql, params=(), fetch=True):
+
+def query_db(sql, params=(), fetch=True, many=False):
+
     con = get_db_connection()
     cur = con.cursor()
+
     try:
-        cur.execute(sql, params)
+        if many:
+            cur.executemany(sql, params)
+        else:
+            cur.execute(sql, params)
+
         if fetch:
             return cur.fetchall()
+
         con.commit()
         return cur.rowcount
+
+    except Exception:
+        con.rollback()
+        raise
+
     finally:
         cur.close()
         con.close()
+
 
 def ensure_tables():
     query_db("""CREATE TABLE IF NOT EXISTS fraud_alerts (
@@ -86,7 +109,9 @@ def roles_required(*roles):
 
 def role_home():
     role = session.get("role")
-    return {"Admin":"admin_dashboard", "Analyst":"analyst_dashboard", "User":"user_dashboard"}.get(role, "login")
+    return {"Admin":"admin_dashboard", 
+            "Analyst":"analyst_dashboard", 
+            "User":"user_dashboard"}.get(role, "login")
 @app.route("/")
 def home():
     return render_template("home.html")
@@ -111,19 +136,257 @@ def register():
             return redirect(url_for("login"))
     return render_template("register.html")
 
-@app.route("/login", methods=["GET","POST"])
+@app.route("/login", methods=["GET", "POST"])
 def login():
-    if request.method=="POST":
-        user=query_db("SELECT * FROM users WHERE email=%s",(request.form.get("email","").lower(),))
-        if not user or not check_password_hash(user[0][3],request.form.get("password","")):
+    if request.method == "POST":
+        user = query_db(
+            "SELECT * FROM users WHERE email=%s",
+            (request.form.get("email", "").lower(),)
+        )
+
+        if not user or not check_password_hash(
+            user[0][3], request.form.get("password", "")
+        ):
             flash("Invalid email or password.")
         else:
-            u=user[0]
+            u = user[0]
             session.clear()
-            session.update(user_id=u[0], username=u[1], role=str(u[4]).capitalize())
-            log_activity("Logged in")
-            return redirect(url_for(role_home()))
+            session.update(
+                user_id=u[0],
+                username=u[1],
+                role=str(u[4]).capitalize()
+            )
+            return redirect(url_for("dashboard"))
+
     return render_template("login.html")
+
+def send_reset_otp(receiver_email, otp):
+
+    sender_email = os.environ.get("SMTP_EMAIL")
+    sender_password = os.environ.get("SMTP_APP_PASSWORD")
+
+    if not sender_email or not sender_password:
+        raise ValueError("Email SMTP configuration is missing.")
+
+    msg = EmailMessage()
+    msg["Subject"] = "CreditGuard - Password Reset OTP"
+    msg["From"] = sender_email
+    msg["To"] = receiver_email
+
+    msg.set_content(f"""
+Hello,
+
+Your CreditGuard password reset OTP is:
+
+{otp}
+
+This OTP is valid for 5 minutes.
+
+Do not share this OTP with anyone.
+
+If you did not request this password reset,
+please ignore this email.
+
+Regards,
+CreditGuard Security Team
+""")
+
+    with smtplib.SMTP("smtp.gmail.com", 587) as server:
+        server.starttls()
+        server.login(sender_email, sender_password)
+        server.send_message(msg)
+
+
+@app.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+
+    if request.method == "POST":
+
+        email = request.form.get("email", "").strip().lower()
+
+        if not email:
+            flash("Please enter your registered email.")
+            return redirect(url_for("forgot_password"))
+
+        user = query_db(
+            "SELECT user_id FROM users WHERE email=%s",
+            (email,)
+        )
+
+        # Generate OTP
+        otp = str(secrets.randbelow(900000) + 100000)
+
+        session["reset_email"] = email
+        session["otp_hash"] = hashlib.sha256(
+            otp.encode()
+        ).hexdigest()
+        session["otp_expiry"] = time.time() + 300
+        session["otp_attempts"] = 0
+        session["otp_verified"] = False
+        session["otp_sent_at"] = time.time()
+
+        # Send only to registered email
+        if user:
+            try:
+                send_reset_otp(email, otp)
+            except Exception as e:
+                print("OTP Email Error:", e)
+                session.pop("reset_email", None)
+                session.pop("otp_hash", None)
+                session.pop("otp_expiry", None)
+                flash("Unable to send OTP. Check email configuration.")
+                return redirect(url_for("forgot_password"))
+
+        return render_template(
+            "forgot_password.html",
+            stage="verify"
+        )
+
+    return render_template(
+        "forgot_password.html",
+        stage="email"
+    )
+
+
+@app.route("/verify-otp", methods=["POST"])
+def verify_otp():
+
+    if not session.get("reset_email"):
+        flash("Please request a password reset first.")
+        return redirect(url_for("forgot_password"))
+
+    if session.get("otp_verified"):
+        return redirect(url_for("reset_password"))
+
+    if time.time() > session.get("otp_expiry", 0):
+        flash("OTP expired. Please request a new OTP.")
+        return redirect(url_for("forgot_password"))
+
+    if session.get("otp_attempts", 0) >= 5:
+        session.pop("otp_hash", None)
+        flash("Too many attempts. Please request a new OTP.")
+        return redirect(url_for("forgot_password"))
+
+    entered_otp = request.form.get("otp", "").strip()
+
+    entered_hash = hashlib.sha256(
+        entered_otp.encode()
+    ).hexdigest()
+
+    if not hmac.compare_digest(
+        entered_hash,
+        session.get("otp_hash", "")
+    ):
+        session["otp_attempts"] = session.get("otp_attempts", 0) + 1
+        flash("Invalid OTP. Please try again.")
+        return render_template(
+            "forgot_password.html",
+            stage="verify"
+        )
+
+    session["otp_verified"] = True
+    session.pop("otp_hash", None)
+
+    return redirect(url_for("reset_password"))
+
+
+@app.route("/resend-otp", methods=["POST"])
+def resend_otp():
+
+    email = session.get("reset_email")
+
+    if not email:
+        return redirect(url_for("forgot_password"))
+
+    if time.time() - session.get("otp_sent_at", 0) < 60:
+        flash("Please wait 60 seconds before requesting another OTP.")
+        return render_template(
+            "forgot_password.html",
+            stage="verify"
+        )
+
+    user = query_db(
+        "SELECT user_id FROM users WHERE email=%s",
+        (email,)
+    )
+
+    if not user:
+        flash("Unable to send OTP. Please check your registered email.")
+        return redirect(url_for("forgot_password"))
+
+    otp = str(secrets.randbelow(900000) + 100000)
+
+    try:
+        send_reset_otp(email, otp)
+
+        session["otp_hash"] = hashlib.sha256(
+            otp.encode()
+        ).hexdigest()
+
+        session["otp_expiry"] = time.time() + 300
+        session["otp_attempts"] = 0
+        session["otp_verified"] = False
+        session["otp_sent_at"] = time.time()
+
+        flash("A new OTP has been sent to your email.")
+
+    except Exception as e:
+        print("Resend OTP Error:", e)
+        flash("Unable to resend OTP. Please try again.")
+
+    return render_template(
+        "forgot_password.html",
+        stage="verify"
+    )
+
+
+@app.route("/reset-password", methods=["GET", "POST"])
+def reset_password():
+
+    if not session.get("otp_verified") or not session.get("reset_email"):
+        flash("Please verify your OTP first.")
+        return redirect(url_for("forgot_password"))
+
+    if request.method == "POST":
+
+        password = request.form.get("password", "")
+        confirm = request.form.get("confirm_password", "")
+
+        if len(password) < 8:
+            flash("Password must contain at least 8 characters.")
+            return render_template(
+                "forgot_password.html",
+                stage="reset"
+            )
+
+        if password != confirm:
+            flash("Passwords do not match.")
+            return render_template(
+                "forgot_password.html",
+                stage="reset"
+            )
+
+        email = session["reset_email"]
+
+        query_db(
+            "UPDATE users SET password=%s WHERE email=%s",
+            (generate_password_hash(password), email),
+            fetch=False
+        )
+
+        session.pop("reset_email", None)
+        session.pop("otp_hash", None)
+        session.pop("otp_expiry", None)
+        session.pop("otp_attempts", None)
+        session.pop("otp_verified", None)
+        session.pop("otp_sent_at", None)
+
+        flash("Password reset successfully. Please login.")
+        return redirect(url_for("login"))
+    return render_template(
+        "forgot_password.html",
+        stage="reset"
+    )
 
 @app.route("/logout")
 def logout():
@@ -139,33 +402,142 @@ def dashboard():
 @app.route("/admin/dashboard")
 @roles_required("Admin")
 def admin_dashboard():
-    users=query_db("SELECT COUNT(*) FROM users")[0][0]
-    total=query_db("SELECT COUNT(*) FROM transactions")[0][0]
-    fraud=query_db("SELECT COUNT(*) FROM transactions WHERE LOWER(prediction) LIKE '%fraud%' OR prediction='1'")[0][0]
-    alerts=query_db("SELECT COUNT(*) FROM fraud_alerts")[0][0]
-    rows=query_db("SELECT transaction_id,user_id,amount,prediction,risk_score,created_at FROM transactions ORDER BY transaction_id DESC LIMIT 10")
-    logs=query_db("SELECT log_id,user_id,activity,created_at FROM activity_logs ORDER BY log_id DESC LIMIT 8")
-    return render_template("dashboard.html", page_title="Admin Dashboard", dashboard_role="Admin",
-        stats=[("Users",users,"grey"),("Transactions",total,"grey"),("Fraud Cases",fraud,"red"),("Alerts",alerts,"green")],
-        transactions=rows, logs=logs)
+
+    users = query_db("SELECT COUNT(*) FROM users")[0][0]
+
+    # Get total transactions and fraud cases in one query
+    result = query_db("""
+        SELECT
+            COUNT(*),
+            SUM(
+                CASE
+                    WHEN LOWER(prediction) LIKE '%fraud%'
+                         OR prediction = '1'
+                    THEN 1
+                    ELSE 0
+                END
+            )
+        FROM transactions
+    """)[0]
+
+    total = result[0]
+    fraud = result[1] or 0
+
+    alerts = query_db("SELECT COUNT(*) FROM fraud_alerts")[0][0]
+
+    rows = query_db("""
+        SELECT transaction_id, user_id, amount,
+               prediction, risk_score, created_at
+        FROM transactions
+        ORDER BY transaction_id DESC
+        LIMIT 10
+    """)
+
+    logs = query_db("""
+        SELECT log_id, user_id, activity, created_at
+        FROM activity_logs
+        ORDER BY log_id DESC
+        LIMIT 8
+    """)
+
+    return render_template(
+        "dashboard.html",
+        page_title="Admin Dashboard",
+        dashboard_role="Admin",
+        stats=[
+            ("Users", users, "grey"),
+            ("Transactions", total, "grey"),
+            ("Fraud Cases", fraud, "red"),
+            ("Alerts", alerts, "green")
+        ],
+        transactions=rows,
+        logs=logs
+    )
 
 @app.route("/analyst/dashboard")
 @roles_required("Analyst")
 def analyst_dashboard():
-    total=query_db("SELECT COUNT(*) FROM transactions")[0][0]
-    fraud=query_db("SELECT COUNT(*) FROM transactions WHERE LOWER(prediction) LIKE '%fraud%' OR prediction='1'")[0][0]
-    rows=query_db("SELECT transaction_id,user_id,amount,prediction,risk_score,created_at FROM transactions ORDER BY transaction_id DESC LIMIT 10")
-    return render_template("dashboard.html", page_title="Analyst Dashboard", dashboard_role="Analyst",
-        stats=[("Transactions",total,"grey"),("Fraud Cases",fraud,"red")],transactions=rows,logs=[])
+
+    counts = query_db("""
+        SELECT
+            COUNT(*),
+            SUM(
+                CASE
+                    WHEN prediction = 'Fraud'
+                    OR prediction = '1'
+                    THEN 1 ELSE 0
+                END
+            )
+        FROM transactions
+    """)[0]
+
+    rows = query_db("""
+        SELECT transaction_id, user_id, amount,
+               prediction, risk_score, created_at
+        FROM transactions
+        ORDER BY transaction_id DESC
+        LIMIT 10
+    """)
+
+    total = counts[0] or 0
+    fraud = counts[1] or 0
+
+    return render_template(
+        "dashboard.html",
+        page_title="Analyst Dashboard",
+        dashboard_role="Analyst",
+        stats=[
+            ("Transactions", total, "grey"),
+            ("Fraud Cases", fraud, "red")
+        ],
+        transactions=rows,
+        logs=[]
+    )
+
 
 @app.route("/user/dashboard")
 @roles_required("User")
 def user_dashboard():
-    total=query_db("SELECT COUNT(*) FROM transactions WHERE user_id=%s",(session["user_id"],))[0][0]
-    fraud=query_db("SELECT COUNT(*) FROM transactions WHERE user_id=%s AND (LOWER(prediction) LIKE '%fraud%' OR prediction='1')",(session["user_id"],))[0][0]
-    rows=query_db("SELECT transaction_id,user_id,amount,prediction,risk_score,created_at FROM transactions WHERE user_id=%s ORDER BY transaction_id DESC LIMIT 10",(session["user_id"],))
-    return render_template("dashboard.html",page_title="My Dashboard",dashboard_role="User",
-        stats=[("My Transactions",total,"grey"),("My Fraud Alerts",fraud,"red")],transactions=rows,logs=[])
+
+    uid = session["user_id"]
+
+    counts = query_db("""
+        SELECT
+            COUNT(*),
+            SUM(
+                CASE
+                    WHEN prediction = 'Fraud'
+                    OR prediction = '1'
+                    THEN 1 ELSE 0
+                END
+            )
+        FROM transactions
+        WHERE user_id = %s
+    """, (uid,))[0]
+
+    rows = query_db("""
+        SELECT transaction_id, user_id, amount,
+               prediction, risk_score, created_at
+        FROM transactions
+        WHERE user_id = %s
+        ORDER BY transaction_id DESC
+        LIMIT 10
+    """, (uid,))
+
+    total = counts[0] or 0
+    fraud = counts[1] or 0
+
+    return render_template(
+        "dashboard.html",
+        page_title="My Dashboard",
+        dashboard_role="User",
+        stats=[
+            ("My Transactions", total, "grey"),
+            ("My Fraud Alerts", fraud, "red")
+        ],
+        transactions=rows,
+        logs=[]
+    )
 
 
 
@@ -204,31 +576,245 @@ def delete_user(uid):
         log_activity("Deleted user "+str(uid))
     return redirect(url_for("users"))
 
-def get_transactions(mine=False):
-    sql="SELECT transaction_id,user_id,amount,prediction,risk_score,created_at FROM transactions"
-    params=()
-    if mine: sql+=" WHERE user_id=%s"; params=(session["user_id"],)
-    sql+=" ORDER BY transaction_id DESC"
-    return query_db(sql,params)
+import math
+
+def get_transactions(mine=False, page=1, per_page=100):
+    offset = (page - 1) * per_page
+    if mine:
+        total = query_db("SELECT COUNT(*) FROM transactions WHERE user_id=%s",(session["user_id"],))[0][0]
+        rows = query_db(
+            """
+            SELECT transaction_id, user_id, amount,
+                   prediction, risk_score, created_at
+            FROM transactions
+            WHERE user_id=%s
+            ORDER BY transaction_id DESC
+            LIMIT %s OFFSET %s
+            """,(session["user_id"], per_page, offset) )
+    else:
+        total = query_db("SELECT COUNT(*) FROM transactions")[0][0]
+        rows = query_db(
+            """
+            SELECT transaction_id, user_id, amount,
+                   prediction, risk_score, created_at
+            FROM transactions
+            ORDER BY transaction_id DESC
+            LIMIT %s OFFSET %s
+            """,
+            (per_page, offset))
+        total_pages = max(1, math.ceil(total / per_page))
+        return rows, total, total_pages
+
+
+
 
 @app.route("/transactions")
 @login_required
 def transactions():
-    mine=session["role"]=="User"
-    return render_template("table.html",page_title="My Transactions" if mine else "All Transactions",
-        headers=["ID","User ID","Amount","Prediction","Risk Score","Created"],rows=get_transactions(mine),kind="transactions")
+
+    mine = session["role"] == "User"
+
+    # Pagination
+    page = max(request.args.get("page", 1, type=int), 1)
+    per_page = 100
+
+    # Read filter values
+    search = request.args.get("search", "").strip()
+    from_date = request.args.get("from_date", "").strip()
+    to_date = request.args.get("to_date", "").strip()
+    min_amount = request.args.get("min_amount", "").strip()
+    max_amount = request.args.get("max_amount", "").strip()
+    status = request.args.get("status", "").strip().lower()
+    risk = request.args.get("risk", "").strip().lower()
+
+    conditions = []
+    params = []
+    if mine:
+        conditions.append("user_id = %s")
+        params.append(session["user_id"])
+
+    if search:
+        if search.isdigit():
+            conditions.append("transaction_id = %s")
+            params.append(int(search))
+        else:
+            flash("Enter a valid Transaction ID.")
+    try:
+        if from_date:
+            datetime.strptime(from_date, "%Y-%m-%d")
+            conditions.append("created_at >= %s")
+            params.append(from_date + " 00:00:00")
+
+        if to_date:
+            datetime.strptime(to_date, "%Y-%m-%d")
+            conditions.append(
+                "created_at < DATE_ADD(%s, INTERVAL 1 DAY)"
+            )
+            params.append(to_date)
+
+    except ValueError:
+        flash("Invalid date format.")
+        from_date = ""
+        to_date = ""
+    try:
+        if min_amount:
+            conditions.append("amount >= %s")
+            params.append(float(min_amount))
+
+        if max_amount:
+            conditions.append("amount <= %s")
+            params.append(float(max_amount))
+
+    except ValueError:
+        flash("Enter valid amount values.")
+        min_amount = ""
+        max_amount = ""
+
+    if status == "fraud":
+        conditions.append(
+            "(LOWER(prediction) LIKE '%fraud%' OR prediction = '1')"
+        )
+
+    elif status == "normal":
+        conditions.append(
+            "(LOWER(prediction) NOT LIKE '%fraud%' AND prediction != '1')"
+        )
+
+    if risk == "low":
+        conditions.append("risk_score < 0.30")
+
+    elif risk == "medium":
+        conditions.append(
+            "risk_score >= 0.30 AND risk_score < 0.70"
+        )
+
+    elif risk == "high":
+        conditions.append("risk_score >= 0.70")
+
+    where_clause = (
+        " WHERE " + " AND ".join(conditions)
+        if conditions else ""
+    )
+    total = query_db(
+        "SELECT COUNT(*) FROM transactions" + where_clause,
+        tuple(params)
+    )[0][0]
+
+    total_pages = max(1, math.ceil(total / per_page))
+    page = min(page, total_pages)
+
+    offset = (page - 1) * per_page
+    rows = query_db(
+        """
+        SELECT transaction_id, user_id, amount,
+               prediction, risk_score, created_at
+        FROM transactions
+        """ + where_clause + """
+        ORDER BY transaction_id DESC
+        LIMIT %s OFFSET %s
+        """,
+        tuple(params) + (per_page, offset)
+    )
+
+    return render_template(
+        "table.html",
+        page_title="My Transactions" if mine else "All Transactions",
+        headers=[
+            "ID", "User ID", "Amount",
+            "Prediction", "Risk Score", "Created"
+        ],
+        rows=rows,kind="transactions",page=page,total=total,total_pages=total_pages,search=search,from_date=from_date,to_date=to_date,min_amount=min_amount,max_amount=max_amount,selected_status=status,selected_risk=risk)
 
 @app.route("/fraud")
 @login_required
 def fraud():
-    mine=session["role"]=="User"
-    sql="SELECT transaction_id,user_id,amount,prediction,risk_score,created_at FROM transactions WHERE (LOWER(prediction) LIKE '%fraud%' OR prediction='1')"
-    params=()
-    if mine: sql+=" AND user_id=%s"; params=(session["user_id"],)
-    sql+=" ORDER BY transaction_id DESC"
-    rows=query_db(sql,params)
-    return render_template("table.html",page_title="Fraud Investigation" if session["role"]=="Analyst" else "Fraud Transactions",
-        headers=["ID","User ID","Amount","Prediction","Risk Score","Created"],rows=rows,kind="transactions")
+    mine = session["role"] == "User"
+    if mine:
+        condition = "WHERE user_id = %s"
+        params = (session["user_id"],)
+    else:
+        condition = ""
+        params = ()
+    stats = query_db(f"""
+        SELECT
+            COUNT(*),
+            COALESCE(SUM(
+                CASE WHEN LOWER(prediction) LIKE '%fraud%'
+                OR prediction = '1' THEN 1 ELSE 0 END
+            ), 0),
+            COALESCE(SUM(
+                CASE WHEN LOWER(prediction) NOT LIKE '%fraud%'
+                AND prediction != '1' THEN 1 ELSE 0 END
+            ), 0),
+            COALESCE(SUM(
+                CASE WHEN risk_score >= 0.70 THEN 1 ELSE 0 END
+            ), 0),
+            COALESCE(SUM(
+                CASE WHEN LOWER(prediction) LIKE '%fraud%'
+                OR prediction = '1' THEN amount ELSE 0 END
+            ), 0)
+        FROM transactions
+        {condition}
+    """, params)[0]
+    total = stats[0] or 0
+    fraud_count = stats[1] or 0
+    genuine = stats[2] or 0
+    high_risk = stats[3] or 0
+    fraud_amount = stats[4] or 0
+    trend_rows = query_db(f"""
+        SELECT
+            DATE(created_at),
+            SUM(CASE
+                WHEN LOWER(prediction) LIKE '%fraud%'
+                OR prediction = '1' THEN 1 ELSE 0
+            END),
+            SUM(CASE
+                WHEN LOWER(prediction) NOT LIKE '%fraud%'
+                AND prediction != '1' THEN 1 ELSE 0
+            END)
+        FROM transactions
+        {condition}
+        GROUP BY DATE(created_at)
+        ORDER BY DATE(created_at)
+        LIMIT 30
+    """, params)
+    fraud_rows = query_db(f"""
+        SELECT transaction_id, user_id, amount,
+               prediction, risk_score, created_at
+        FROM transactions
+        {condition}
+        {"AND" if mine else "WHERE"}
+        (LOWER(prediction) LIKE '%fraud%' OR prediction = '1')
+        ORDER BY transaction_id DESC
+        LIMIT 200
+    """, params)
+    suspicious_rows = query_db(f"""
+        SELECT transaction_id, user_id, amount,
+               prediction, risk_score, created_at
+        FROM transactions
+        {condition}
+        {"AND" if mine else "WHERE"}
+        (risk_score >= 0.30)
+        ORDER BY risk_score DESC
+        LIMIT 10
+    """, params)
+
+    return render_template(
+        "transactions_table.html",
+        total=total,
+        fraud=fraud_count,
+        genuine=genuine,
+        high_risk=high_risk,
+        fraud_amount=fraud_amount,
+        fraud_transactions=fraud_rows,
+        suspicious_transactions=suspicious_rows,
+        trend_labels=[str(r[0]) for r in trend_rows],
+        trend_fraud=[int(r[1] or 0) for r in trend_rows],
+        trend_genuine=[int(r[2] or 0) for r in trend_rows],
+        mine=mine
+    )
+
+
 
 @app.route("/alerts")
 @login_required
@@ -251,32 +837,100 @@ def update_alert(aid):
 @app.route("/analytics")
 @login_required
 def analytics():
-    mine=session["role"]=="User"
+
+    mine = session["role"] == "User"
+
     if mine:
-        total=query_db("SELECT COUNT(*) FROM transactions WHERE user_id=%s",(session["user_id"],))[0][0]
-        fraud=query_db("SELECT COUNT(*) FROM transactions WHERE user_id=%s AND (LOWER(prediction) LIKE '%fraud%' OR prediction='1')",(session["user_id"],))[0][0]
+        condition = "WHERE user_id=%s"
+        params = (session["user_id"],)
     else:
-        total=query_db("SELECT COUNT(*) FROM transactions")[0][0]
-        fraud=query_db("SELECT COUNT(*) FROM transactions WHERE LOWER(prediction) LIKE '%fraud%' OR prediction='1'")[0][0]
-    return render_template("analytics.html",total=total,fraud=fraud,genuine=max(total-fraud,0),rate=round(fraud*100/total,2) if total else 0)
+        condition = ""
+        params = ()
+
+    total = query_db(
+        f"SELECT COUNT(*) FROM transactions {condition}",
+        params
+    )[0][0]
+
+    fraud = query_db(
+        f"""SELECT COUNT(*) FROM transactions
+        {condition}
+        {"AND" if mine else "WHERE"}
+        (LOWER(prediction) LIKE '%fraud%' OR prediction='1')""",
+        params
+    )[0][0]
+
+    genuine = total - fraud
+    rate = round(fraud * 100 / total, 2) if total else 0
+
+    trend_rows = query_db(
+        f"""
+        SELECT DATE(created_at),
+        SUM(CASE WHEN LOWER(prediction) LIKE '%fraud%'
+             OR prediction='1' THEN 1 ELSE 0 END),
+        SUM(CASE WHEN LOWER(prediction) NOT LIKE '%fraud%'
+             AND prediction!='1' THEN 1 ELSE 0 END)
+        FROM transactions
+        {condition}
+        GROUP BY DATE(created_at)
+        ORDER BY DATE(created_at)
+        LIMIT 30
+        """,
+        params
+    )
+
+    trend_labels = [str(row[0]) for row in trend_rows]
+    trend_fraud = [int(row[1]) for row in trend_rows]
+    trend_genuine = [int(row[2]) for row in trend_rows]
+
+    return render_template(
+        "analytics.html",
+        total=total,
+        fraud=fraud,
+        genuine=genuine,
+        rate=rate,
+        trend_labels=trend_labels,
+        trend_fraud=trend_fraud,
+        trend_genuine=trend_genuine
+    )
+
 
 @app.route("/reports")
 @login_required
 def reports():
     return render_template("reports.html")
 
+
 @app.route("/reports/csv")
 @login_required
 def export_csv():
-    mine=session["role"]=="User"
-    rows=get_transactions(mine)
-    output=io.StringIO(); writer=csv.writer(output)
-    writer.writerow(["Transaction ID","User ID","Amount","Prediction","Risk Score","Created"])
+
+    mine = session["role"] == "User"
+    rows, total, total_pages = get_transactions(mine)
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+
+    writer.writerow([
+        "Transaction ID",
+        "User ID",
+        "Amount",
+        "Prediction",
+        "Risk Score",
+        "Created"
+    ])
+
     writer.writerows(rows)
-    resp=make_response(output.getvalue())
-    resp.headers["Content-Disposition"]="attachment; filename=creditguard_report.csv"
-    resp.headers["Content-Type"]="text/csv"
+
+    resp = make_response(output.getvalue())
+
+    resp.headers["Content-Disposition"] = (
+        "attachment; filename=creditguard_report.csv"
+    )
+    resp.headers["Content-Type"] = "text/csv"
+
     return resp
+
 
 @app.route("/reports/pdf")
 @login_required
@@ -302,43 +956,87 @@ def model_performance():
     return render_template("model_performance.html",features=getattr(model,"n_features_in_",30),
         model_name=type(model).__name__,scaler_features=getattr(scaler,"n_features_in_",30))
 
-@app.route("/upload",methods=["GET","POST"])
-@roles_required("Analyst","User")
+
+
+@app.route("/upload", methods=["GET", "POST"])
+@roles_required("Analyst", "User")
 def upload():
-    if request.method=="POST":
-        file=request.files.get("dataset")
+    if request.method == "POST":
+        file = request.files.get("dataset")
         if not file or not file.filename.lower().endswith(".csv"):
             flash("Please upload a CSV file.")
             return redirect(url_for("upload"))
         try:
-            df=pd.read_csv(file)
-            if "Class" in df.columns: df=df.drop(columns=["Class"])
-            numeric=df.select_dtypes(include=["number"])
-            if numeric.shape[1] != 30:
-                flash("CSV must contain 30 numeric model input columns (Time, V1-V28, Amount for the standard dataset).")
+            import time
+            start_time = time.time()
+            required_columns = (
+                ["Time"] +
+                [f"V{i}" for i in range(1, 29)] +
+                ["Amount"]
+            )
+            df = pd.read_csv(
+                file,
+                usecols=lambda col: col in required_columns
+            )
+
+            if df.empty:
+                flash("CSV file is empty.")
                 return redirect(url_for("upload"))
-            X=numeric.iloc[:,:30].fillna(0)
-            scaled=scaler.transform(X)
-            predictions=model.predict(scaled)
-            try: anomaly=anomaly_model.predict(scaled)
-            except Exception: anomaly=[1]*len(predictions)
-            for i, pred in enumerate(predictions):
-                amount=float(df.iloc[i]["Amount"]) if "Amount" in df.columns else float(X.iloc[i,-1])
-                risk=float(model.predict_proba(scaled[i:i+1])[0][1]) if hasattr(model,"predict_proba") else float(pred)
-                label="Fraud" if int(pred)==1 else "Genuine"
-                query_db("INSERT INTO transactions(amount,prediction,risk_score,user_id,anomaly_status) VALUES(%s,%s,%s,%s,%s)",
-                    (amount,label,risk,session["user_id"],"Anomaly" if int(anomaly[i])==-1 else "Normal"),fetch=False)
-                if label=="Fraud":
-                    tid=query_db("SELECT LAST_INSERT_ID()")[0][0]
-                    query_db("INSERT INTO fraud_alerts(transaction_id,user_id,message,status) VALUES(%s,%s,%s,'Pending')",
-                        (tid,session["user_id"],"Model detected possible fraud"),fetch=False)
-            log_activity("Uploaded and analyzed "+file.filename)
-            flash(f"Dataset analyzed: {len(predictions)} transactions saved.")
+            if not all(col in df.columns for col in required_columns):
+                flash("Invalid CSV columns. Please upload the correct dataset.")
+                return redirect(url_for("upload"))
+            X = df[required_columns]
+            X = X.apply(pd.to_numeric, errors="coerce")
+            X = X.replace([np.inf, -np.inf], np.nan).fillna(0)
+            X_array = X.to_numpy(dtype=np.float64)
+            scaled = scaler.transform(X_array)
+            if hasattr(model, "predict_proba"):
+                probabilities = model.predict_proba(scaled)
+                predictions = model.classes_[np.argmax(probabilities, axis=1)]
+                fraud_index = np.where(model.classes_ == 1)[0]
+                if len(fraud_index):
+                    risks = probabilities[:, fraud_index[0]]
+                else:
+                    risks = np.zeros(len(predictions))
+            else:
+                predictions = model.predict(scaled)
+                risks = predictions.astype(float)
+            try:
+                anomaly = anomaly_model.predict(scaled)
+
+            except Exception:
+                anomaly = np.ones(len(predictions))
+            amounts = X_array[:, -1]
+
+            labels = np.where(
+                predictions == 1, "Fraud", "Genuine"
+            )
+
+            anomaly_status = np.where(
+                anomaly == -1, "Anomaly", "Normal"
+            )
+            batch_size = 30000
+            total_records = len(predictions)
+            user_id = session["user_id"]
+
+            query = """
+                INSERT INTO transactions
+                (amount, prediction, risk_score, user_id, anomaly_status)
+                VALUES (%s, %s, %s, %s, %s)
+            """
+            for start in range(0, total_records, batch_size):
+                end = min(start + batch_size, total_records)
+                batch = [(float(amounts[i]),str(labels[i]),float(risks[i]),user_id,str(anomaly_status[i]))for i in range(start, end)]
+                query_db(query,batch,fetch=False,many=True)
+
+            log_activity("Uploaded and analyzed " + file.filename)
+
+            print("Total processing time:",round(time.time() - start_time, 2), "seconds")
+            flash(f"Successfully analyzed and saved {total_records} transactions!")
             return redirect(url_for("transactions"))
         except Exception as e:
-            flash("Dataset processing failed: "+str(e))
+            flash("Dataset processing failed: " + str(e))
     return render_template("upload.html")
-
 @app.route("/profile",methods=["GET","POST"])
 @roles_required("User")
 def profile():
@@ -350,7 +1048,6 @@ def profile():
             flash("Profile updated.")
     row=query_db("SELECT user_id,username,email,role FROM users WHERE user_id=%s",(session["user_id"],))[0]
     return render_template("profile.html",user=row)
-
 @app.route("/admin/activities")
 @roles_required("Admin")
 def activities():

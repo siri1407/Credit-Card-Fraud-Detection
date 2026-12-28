@@ -1,344 +1,46 @@
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Reports</title>
+{% extends "base.html" %}
 
-<style>
-:root{
---bg:#151515;
---sidebar:#0c0c0c;
---panel:#202020;
---line:#383838;
---text:#f1f1f1;
---muted:#a6a6a6;
---green:#25885c;
-}
+{% block title %}Reports{% endblock %}
 
-*{box-sizing:border-box}
+{% block page_heading %}Reports{% endblock %}
 
-body{
-margin:0;
-background:var(--bg);
-color:var(--text);
-font-family:Inter,Segoe UI,Arial,sans-serif;
-line-height:1.55;
-}
+{% block page_subtitle %}
+Download and manage transaction reports
+{% endblock %}
 
-a{color:#ddd}
+{% block extra_css %}
+<link rel="stylesheet"
+      href="{{ url_for('static', filename='css/reports.css') }}">
+{% endblock %}
 
-/* Sidebar */
-.sidebar{
-position:fixed;
-inset:0 auto 0 0;
-width:252px;
-height:100vh;
-overflow-y:auto;
-background:var(--sidebar);
-border-right:1px solid var(--line);
-padding:45px 14px 22px;
-z-index:20;
-}
+{% block content %}
 
-/* Removed logo and added spacing */
+<div class="box report-content">
 
-.section-label{
-font-size:10px;
-text-transform:uppercase;
-letter-spacing:1.5px;
-color:#777;
-font-weight:800;
-padding:17px 12px 6px;
-}
+    <h1>Download Reports</h1>
 
-.sidebar a{
-display:flex;
-align-items:center;
-gap:11px;
-padding:11px 12px;
-margin:4px 0;
-text-decoration:none;
-color:#aaa;
-border-radius:8px;
-font-size:13.5px;
-transition:.18s;
-}
+    <p>
+        Download transaction reports in CSV or PDF format.
+        You can use these reports for record keeping and fraud analysis.
+    </p>
 
-.sidebar a:hover,
-.sidebar a.active{
-background:#292929;
-color:#fff;
-}
+    <div class="report-buttons">
 
-.sidebar a.active{
-border-left:3px solid var(--green);
-padding-left:9px;
-}
+        <a class="report-btn green"
+           href="{{ url_for('export_csv') }}">
+            <span>⇩</span>
+            Download CSV
+        </a>
 
-.sidebar .logout{
-color:#ff898e;
-margin-top:18px;
-border-top:1px solid #282828;
-padding-top:16px;
-border-radius:0;
-}
+        <a class="report-btn"
+           href="{{ url_for('export_pdf') }}">
+            <span>⇩</span>
+            Download PDF
+        </a>
 
-/* Main content */
-.container{
-margin-left:252px;
-padding:45px 35px;
-max-width:1600px;
-}
-
-.box{
-background:var(--panel);
-border:1px solid var(--line);
-border-radius:12px;
-padding:30px;
-margin-bottom:20px;
-box-shadow:0 8px 24px #0002;
-}
-
-h1,h2,h3{
-color:#f5f5f5;
-margin-top:0;
-line-height:1.25;
-}
-
-p{
-color:#bdbdbd;
-line-height:1.7;
-}
-
-button,.btn{
-display:inline-block;
-background:#4b4b4b;
-color:#fff;
-border:0;
-padding:11px 18px;
-border-radius:7px;
-text-decoration:none;
-cursor:pointer;
-margin:8px 8px 8px 0;
-font-weight:650;
-transition:.2s;
-}
-
-button:hover,.btn:hover{
-background:#666;
-}
-
-.green,.btn.green{
-background:var(--green);
-}
-
-.green:hover,.btn.green:hover{
-background:#176b44;
-}
-
-/* Messages */
-.flash{
-background:#303030;
-color:#eee;
-border-left:4px solid #888;
-padding:12px 14px;
-margin-bottom:14px;
-border-radius:6px;
-}
-
-.success{
-background:#193629;
-border-left-color:var(--green);
-}
-
-.error{
-background:#3c2022;
-border-left-color:#d34b52;
-}
-
-/* Report section */
-.report-content{
-max-width:850px;
-margin:45px auto;
-}
-
-.report-content h1{
-font-size:28px;
-margin-bottom:12px;
-}
-
-.report-buttons{
-margin-top:25px;
-display:flex;
-gap:12px;
-flex-wrap:wrap;
-}
-
-/* Responsive */
-@media(max-width:900px){
-
-.sidebar{
-width:220px;
-}
-
-.container{
-margin-left:220px;
-padding:25px 18px;
-}
-
-}
-
-@media(max-width:650px){
-
-.sidebar{
-position:relative;
-width:100%;
-height:auto;
-padding:15px;
-}
-
-.section-label{
-display:none;
-}
-
-.sidebar a{
-display:inline-flex;
-padding:9px;
-margin:3px;
-}
-
-.container{
-margin:0;
-padding:20px 15px;
-}
-
-.box{
-padding:20px;
-}
-
-.report-content{
-margin:15px auto;
-}
-
-.report-buttons{
-flex-direction:column;
-}
-
-.report-buttons .btn{
-text-align:center;
-}
-
-}
-
-</style>
-</head>
-
-<body>
-
-<!-- Sidebar -->
-
-<aside class="sidebar">
-
-<div class="section-label">Workspace</div>
-
-<a href="{{ url_for('home') }}">⌂ &nbsp; Home</a>
-
-{% if session.get('user_id') %}
-
-<a href="{{ url_for('dashboard') }}">▦ &nbsp; Dashboard</a>
-
-{% if session.get('role') == 'Admin' %}
-
-<div class="section-label">System management</div>
-
-<a href="{{ url_for('users') }}">♙ &nbsp; Manage Users</a>
-<a href="{{ url_for('transactions') }}">⇄ &nbsp; All Transactions</a>
-<a href="{{ url_for('fraud') }}">⚠ &nbsp; Fraud Transactions</a>
-<a href="{{ url_for('alerts') }}">♢ &nbsp; Fraud Alerts</a>
-<a href="{{ url_for('analytics') }}">▥ &nbsp; Analytics</a>
-<a href="{{ url_for('reports') }}" class="active">▤ &nbsp; Reports</a>
-<a href="{{ url_for('model_performance') }}">◈ &nbsp; Model Performance</a>
-<a href="{{ url_for('activities') }}">◷ &nbsp; System Activities</a>
-
-{% elif session.get('role') == 'Analyst' %}
-
-<div class="section-label">Fraud analysis</div>
-
-<a href="{{ url_for('upload') }}">⇧ &nbsp; Upload Dataset</a>
-<a href="{{ url_for('transactions') }}">⇄ &nbsp; All Transactions</a>
-<a href="{{ url_for('fraud') }}">⚠ &nbsp; Fraud Investigation</a>
-<a href="{{ url_for('alerts') }}">♢ &nbsp; Manage Alerts</a>
-<a href="{{ url_for('analytics') }}">▥ &nbsp; Analytics</a>
-<a href="{{ url_for('reports') }}" class="active">▤ &nbsp; Reports</a>
-<a href="{{ url_for('model_performance') }}">◈ &nbsp; Model Performance</a>
-
-{% else %}
-
-<div class="section-label">My account</div>
-
-<a href="{{ url_for('upload') }}">⇧ &nbsp; Upload Dataset</a>
-<a href="{{ url_for('transactions') }}">⇄ &nbsp; My Transactions</a>
-<a href="{{ url_for('fraud') }}">⚠ &nbsp; My Fraud Records</a>
-<a href="{{ url_for('alerts') }}">♢ &nbsp; My Alerts</a>
-<a href="{{ url_for('analytics') }}">▥ &nbsp; My Analytics</a>
-<a href="{{ url_for('reports') }}" class="active">▤ &nbsp; My Reports</a>
-<a href="{{ url_for('profile') }}">♙ &nbsp; Profile</a>
-
-{% endif %}
-
-<a class="logout" href="{{ url_for('logout') }}">⇥ &nbsp; Logout</a>
-
-{% else %}
-
-<div class="section-label">Get started</div>
-
-<a href="{{ url_for('login') }}">↪ &nbsp; Login</a>
-<a href="{{ url_for('register') }}">＋ &nbsp; Create Account</a>
-
-{% endif %}
-
-</aside>
-
-<!-- Main Content -->
-
-<div class="container">
-
-{% with messages = get_flashed_messages() %}
-{% for message in messages %}
-<div class="flash">{{ message }}</div>
-{% endfor %}
-{% endwith %}
-
-<div class="report-content">
-
-<div class="box">
-
-<h1>Download Reports</h1>
-
-<p>
-Download transaction reports in CSV or PDF format.
-You can use these reports for record keeping and fraud analysis.
-</p>
-
-<div class="report-buttons">
-
-<a class="btn green" href="{{ url_for('export_csv') }}">
-Download CSV
-</a>
-
-<a class="btn" href="{{ url_for('export_pdf') }}">
-Download PDF
-</a>
+    </div>
 
 </div>
 
-</div>
-
-</div>
-
-</div>
-
-</body>
-</html>
+{% endblock %}

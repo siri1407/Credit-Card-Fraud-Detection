@@ -1,0 +1,60 @@
+/* Analytics Charts */
+
+.analytics-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    margin-top: 25px;
+}
+
+.chart-panel {
+    background: #ffffff;
+    border: 1px solid #dce6f2;
+    border-radius: 12px;
+    padding: 22px;
+    min-width: 0;
+    box-shadow: 0 2px 8px rgba(52, 120, 201, 0.05);
+}
+
+.chart-panel h3 {
+    color: #263b5b;
+    font-size: 17px;
+    margin-bottom: 6px;
+}
+
+.chart-panel p {
+    color: #71839b;
+    font-size: 12px;
+    margin-bottom: 18px;
+}
+
+.chart-container {
+    position: relative;
+    height: 280px;
+    width: 100%;
+}
+
+.trend-panel {
+    grid-column: 1 / -1;
+}
+
+/* Hide sidebar scrollbar */
+
+.sidebar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.sidebar::-webkit-scrollbar {
+    display: none;
+}
+
+@media (max-width: 900px) {
+    .analytics-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .trend-panel {
+        grid-column: auto;
+    }
+}

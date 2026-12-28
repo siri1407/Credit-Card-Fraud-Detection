@@ -1,0 +1,181 @@
+
+/* MY FRAUD RECORD PAGE */
+
+.fraud-page {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 25px;
+    min-width: 0;
+}
+
+.fraud-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 16px;
+}
+
+.fraud-card,
+.fraud-chart-card,
+.fraud-section {
+    background: #ffffff;
+    border: 1px solid #dce8f5;
+    border-radius: 12px;
+    padding: 22px;
+    box-shadow: 0 3px 12px rgba(40, 90, 140, 0.06);
+    min-width: 0;
+}
+
+.fraud-card h3 {
+    font-size: 14px;
+    color: #64748b;
+    margin: 0 0 15px;
+    font-weight: 600;
+}
+
+.fraud-card h2 {
+    font-size: 27px;
+    color: #2563a6;
+    margin: 0;
+}
+
+.fraud-card .fraud-number,
+.fraud-label {
+    color: #dc4545;
+}
+
+.fraud-card .genuine-number {
+    color: #20966b;
+}
+
+.fraud-card .risk-number {
+    color: #e49a27;
+}
+
+/* CHARTS */
+
+.fraud-chart-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.fraud-chart-card h3,
+.fraud-section h3 {
+    color: #24496e;
+    font-size: 17px;
+    margin: 0 0 20px;
+}
+
+.chart-area {
+    height: 260px;
+    position: relative;
+}
+
+.trend-chart-area {
+    height: 300px;
+    position: relative;
+}
+
+/* TABLES */
+
+.fraud-section {
+    overflow: hidden;
+}
+
+.table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.table-wrapper table {
+    width: 100%;
+    min-width: 650px;
+    border-collapse: collapse;
+    background: #ffffff;
+    color: #334155;
+    font-size: 13px;
+}
+
+.table-wrapper th,
+.table-wrapper td {
+    padding: 14px;
+    text-align: left;
+    border-bottom: 1px solid #e4edf6;
+}
+
+.table-wrapper th {
+    background: #eaf3fc;
+    color: #24496e;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.table-wrapper tbody tr:hover {
+    background: #f3f8fe;
+}
+
+.risk-badge {
+    display: inline-block;
+    padding: 5px 11px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.risk-badge.high {
+    color: #c62828;
+    background: #fde8e8;
+}
+
+.risk-badge.medium {
+    color: #a56808;
+    background: #fff2d6;
+}
+
+.risk-badge.low {
+    color: #168354;
+    background: #e1f5e9;
+}
+
+.fraud-label {
+    font-weight: 700;
+}
+
+.empty-records {
+    text-align: center !important;
+    padding: 25px !important;
+    color: #8492a6;
+}
+
+/* RESPONSIVE */
+
+@media(max-width: 850px) {
+    .fraud-chart-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media(max-width: 600px) {
+    .fraud-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .fraud-card,
+    .fraud-chart-card,
+    .fraud-section {
+        padding: 15px;
+    }
+
+    .fraud-card h2 {
+        font-size: 22px;
+    }
+
+    .chart-area {
+        height: 230px;
+    }
+
+    .trend-chart-area {
+        height: 250px;
+    }
+}

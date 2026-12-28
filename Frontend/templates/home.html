@@ -1,439 +1,126 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CreditGuard | Credit Card Fraud Detection</title>
+<title>CreditGuard - Home</title>
 
-<style>
-* {
-    box-sizing: border-box;
-}
-
-body {
-    margin: 0;
-    font-family: Arial, sans-serif;
-    background: #111;
-    color: #eee;
-    line-height: 1.6;
-}
-
-/* HEADER */
-
-header {
-    background: #080808;
-    color: white;
-    padding: 18px 7%;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    border-bottom: 1px solid #333;
-}
-
-header h2 {
-    margin: 0;
-    font-size: 23px;
-}
-
-nav a {
-    color: #ccc;
-    text-decoration: none;
-    margin-left: 20px;
-    font-size: 14px;
-}
-
-nav a:hover {
-    color: white;
-}
-
-/* MAIN CONTAINER */
-
-.container {
-    width: 90%;
-    max-width: 1150px;
-    margin: auto;
-}
-
-/* HERO SECTION */
-
-.hero {
-    background: #1b1b1b;
-    color: white;
-    padding: 65px 45px;
-    margin-top: 30px;
-    border: 1px solid #383838;
-    border-radius: 5px;
-}
-
-.hero h1 {
-    font-size: 38px;
-    margin: 10px 0;
-    color: white;
-}
-
-.hero p {
-    color: #aaa;
-    max-width: 700px;
-}
-
-/* BUTTONS */
-
-button, .btn {
-    display: inline-block;
-    padding: 11px 20px;
-    background: #333;
-    color: white;
-    border: 1px solid #555;
-    border-radius: 4px;
-    text-decoration: none;
-    cursor: pointer;
-    margin: 12px 8px 0 0;
-    font-size: 14px;
-}
-
-button:hover, .btn:hover {
-    background: #555;
-}
-
-.green {
-    background: #444;
-    border-color: #666;
-}
-
-.green:hover {
-    background: #555;
-}
-
-/* CONTENT SECTIONS */
-
-.section {
-    background: #1b1b1b;
-    padding: 28px;
-    margin-top: 25px;
-    border: 1px solid #383838;
-    border-radius: 5px;
-}
-
-.section h2 {
-    margin-top: 0;
-    font-size: 23px;
-    color: white;
-}
-
-.section p {
-    color: #aaa;
-}
-
-/* STATISTICS */
-
-.stats, .features, .roles {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 15px;
-    margin-top: 20px;
-}
-
-.stat, .feature, .role {
-    background: #252525;
-    border: 1px solid #3d3d3d;
-    padding: 20px;
-    border-radius: 4px;
-}
-
-.stat h3 {
-    margin: 0;
-    font-size: 23px;
-    color: white;
-}
-
-.stat p {
-    margin-bottom: 0;
-}
-
-/* FEATURES AND ROLES */
-
-.feature h3, .role h3 {
-    margin-top: 0;
-    color: #eee;
-}
-
-.feature p, .role p {
-    margin-bottom: 0;
-    font-size: 14px;
-    color: #aaa;
-}
-
-/* HOW IT WORKS */
-
-.steps {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 20px;
-    margin-top: 20px;
-}
-
-.step {
-    border-left: 3px solid #777;
-    padding: 5px 15px;
-}
-
-.step h3 {
-    margin: 0;
-    color: white;
-}
-
-.step p {
-    margin-bottom: 0;
-}
-
-/* FLASH MESSAGES */
-
-.flash {
-    padding: 12px;
-    margin-top: 15px;
-    background: #292929;
-    border-left: 4px solid #888;
-    border-radius: 3px;
-    color: #eee;
-}
-
-/* FOOTER */
-
-.footer {
-    text-align: center;
-    padding: 25px;
-    color: #888;
-    margin-top: 20px;
-    border-top: 1px solid #333;
-}
-
-/* RESPONSIVE */
-
-@media(max-width:700px) {
-    header {
-        gap: 12px;
-    }
-
-    nav a {
-        margin: 0 10px 0 0;
-    }
-
-    .hero {
-        padding: 35px 22px;
-    }
-
-    .hero h1 {
-        font-size: 29px;
-    }
-
-    .stats, .features, .roles, .steps {
-        grid-template-columns: 1fr;
-    }
-}
-</style>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
 </head>
 
 <body>
 
-<header>
-    <h2>CreditGuard</h2>
+<div class="container">
 
-    <nav>
-        <a href="{{ url_for('home') }}">Home</a>
+    <!-- LEFT SECTION -->
+    <div class="left-section">
 
-        {% if session.get('user_id') %}
-            <a href="{{ url_for('dashboard') }}">Dashboard</a>
-            <a href="{{ url_for('logout') }}">Logout</a>
-        {% else %}
-            <a href="{{ url_for('login') }}">Login</a>
-            <a href="{{ url_for('register') }}">Register</a>
-        {% endif %}
-    </nav>
-</header>
+        <div class="logo">
+            Credit<span>Guard</span>
+        </div>
 
-<main class="container">
+        <div class="icon">🛡️</div>
 
-{% with messages = get_flashed_messages() %}
-{% for message in messages %}
-<div class="flash">{{ message }}</div>
-{% endfor %}
-{% endwith %}
+        <h1>How It Works</h1>
 
-<section class="hero">
+        <p>
+            CreditGuard helps identify suspicious credit card
+            transactions using Machine Learning.
+            It makes digital transactions safer and more secure.
+        </p>
 
-    <h1>Credit Card Fraud Detection System</h1>
+        <div class="steps">
 
-    <p>
-        CreditGuard is a Machine Learning based application
-        designed to identify suspicious credit card transactions,
-        monitor fraud activity, and manage transaction records.
-    </p>
+            <div class="step">
+                <div class="number">1</div>
+                <span>Upload transaction dataset</span>
+            </div>
+
+            <div class="step">
+                <div class="number">2</div>
+                <span>Analyze transactions using ML</span>
+            </div>
+
+            <div class="step">
+                <div class="number">3</div>
+                <span>Detect fraud and view results</span>
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- RIGHT SECTION -->
+    
+<!-- RIGHT SECTION -->
+<div class="right-section">
+
+    <div class="icon">👤</div>
 
     {% if session.get('user_id') %}
 
-        <a class="btn green" href="{{ url_for('dashboard') }}">
-            Open Dashboard
-        </a>
+        <h2>Welcome Back!</h2>
 
-        <a class="btn" href="{{ url_for('transactions') }}">
-            View Transactions
-        </a>
+        <p>
+            Welcome to CreditGuard.
+            Your account is successfully logged in.
+            Explore your dashboard to manage and monitor
+            credit card transactions.
+        </p>
+        <div class="buttons">
+
+    <a href="{{ url_for('login') }}"
+       class="btn login-btn">
+        Login
+    </a>
+
+    <a href="{{ url_for('register') }}"
+       class="btn register-btn">
+        Create Account
+    </a>
+
+</div>
 
     {% else %}
 
-        <a class="btn green" href="{{ url_for('login') }}">
-            Login
-        </a>
+        <h2>Welcome!</h2>
 
-        <a class="btn" href="{{ url_for('register') }}">
-            Create Account
-        </a>
+        <p>
+            Welcome to CreditGuard.
+            Secure your transactions with intelligent
+            fraud detection.
+            Please login or create an account to continue.
+        </p>
+
+        <div class="buttons">
+
+            <a href="{{ url_for('login') }}"
+   class="btn login-btn">
+    Login
+</a>
+
+            <a href="{{ url_for('register') }}"
+               class="btn register-btn">
+                Create Account
+            </a>
+
+        </div>
 
     {% endif %}
 
-</section>
-
-<section class="section">
-
-    <h2>Platform Overview</h2>
-
-    <p>
-        A centralized platform for transaction monitoring,
-        fraud detection, analytics, and reporting.
-    </p>
-
-    <div class="stats">
-
-        <div class="stat">
-            <h3>Machine Learning</h3>
-            <p>Transaction Classification</p>
-        </div>
-
-        <div class="stat">
-            <h3>3 Roles</h3>
-            <p>Admin, Analyst and User</p>
-        </div>
-
-        <div class="stat">
-            <h3>Centralized</h3>
-            <p>Monitoring and Reporting</p>
-        </div>
-
+    <div class="footer">
+        © 2026 CreditGuard. All Rights Reserved.
     </div>
 
-</section>
+</div>
 
-<section class="section">
+</div>
 
-    <h2>Core Features</h2>
-
-    <div class="features">
-
-        <div class="feature">
-            <h3>Fraud Detection</h3>
-            <p>Identify suspicious transactions using Machine Learning.</p>
-        </div>
-
-        <div class="feature">
-            <h3>Transaction Monitoring</h3>
-            <p>View and monitor transaction records and risk scores.</p>
-        </div>
-
-        <div class="feature">
-            <h3>Fraud Alerts</h3>
-            <p>Track and manage detected fraud alerts.</p>
-        </div>
-
-        <div class="feature">
-            <h3>Analytics</h3>
-            <p>View transaction statistics and fraud percentages.</p>
-        </div>
-
-        <div class="feature">
-            <h3>Reports</h3>
-            <p>Generate and download transaction reports.</p>
-        </div>
-
-        <div class="feature">
-            <h3>Role-Based Access</h3>
-            <p>Separate access for Admin, Analyst and User.</p>
-        </div>
-
-    </div>
-
-</section>
-
-<section class="section">
-
-    <h2>How It Works</h2>
-
-    <div class="steps">
-
-        <div class="step">
-            <h3>1. Upload Dataset</h3>
-            <p>Upload transaction data in CSV format.</p>
-        </div>
-
-        <div class="step">
-            <h3>2. ML Analysis</h3>
-            <p>The trained model analyzes transaction records.</p>
-        </div>
-
-        <div class="step">
-            <h3>3. Fraud Detection</h3>
-            <p>Classify transactions as genuine or suspicious.</p>
-        </div>
-
-        <div class="step">
-            <h3>4. Reports and Analytics</h3>
-            <p>Review results, alerts, and transaction statistics.</p>
-        </div>
-
-    </div>
-
-</section>
-
-<section class="section">
-
-    <h2>User Roles</h2>
-
-    <div class="roles">
-
-        <div class="role">
-            <h3>Administrator</h3>
-            <p>
-                Manage users, roles, transactions, alerts,
-                analytics, reports, and system activities.
-            </p>
-        </div>
-
-        <div class="role">
-            <h3>Analyst</h3>
-            <p>
-                Upload datasets, investigate fraud,
-                manage alerts, and view analytics.
-            </p>
-        </div>
-
-        <div class="role">
-            <h3>User</h3>
-            <p>
-                Upload personal datasets, view transactions,
-                alerts, reports, and profile details.
-            </p>
-        </div>
-
-    </div>
-
-</section>
-
-<footer class="footer">
-    CreditGuard | Credit Card Fraud Detection System
-</footer>
-
-</main>
+<script>
+console.log("Welcome to CreditGuard!");
+</script>
 
 </body>
 </html>
-

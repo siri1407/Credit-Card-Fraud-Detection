@@ -1,0 +1,84 @@
+
+/* REPORTS PAGE */
+
+.report-content {
+    max-width: 900px;
+    margin: 35px auto;
+    padding: 40px;
+}
+
+.report-content h1 {
+    font-size: 28px;
+    margin-bottom: 15px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--line, #383838);
+}
+
+.report-content > p {
+    color: var(--muted, #a6a6a6);
+    font-size: 14px;
+    line-height: 1.8;
+    max-width: 700px;
+}
+
+/* DOWNLOAD BUTTONS */
+
+.report-buttons {
+    display: flex;
+    gap: 15px;
+    flex-wrap: wrap;
+    margin-top: 30px;
+}
+
+.report-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 13px 22px;
+    background: #444;
+    color: #fff;
+    border-radius: 8px;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 650;
+    transition: .2s;
+}
+
+.report-btn:hover {
+    background: #606060;
+}
+
+.report-btn.green {
+    background: var(--green, #25885c);
+}
+
+.report-btn.green:hover {
+    background: #176b44;
+}
+
+.report-btn span {
+    font-size: 19px;
+}
+
+/* RESPONSIVE */
+
+@media(max-width: 650px) {
+
+    .report-content {
+        padding: 22px;
+        margin: 15px auto;
+    }
+
+    .report-content h1 {
+        font-size: 24px;
+    }
+
+    .report-buttons {
+        flex-direction: column;
+    }
+
+    .report-btn {
+        width: 100%;
+    }
+}
