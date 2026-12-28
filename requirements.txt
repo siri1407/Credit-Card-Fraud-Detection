@@ -1,8 +1,8 @@
-flask
-mysql-connector-python
+Flask
 pandas
 numpy
 scikit-learn
-imbalanced-learn
+matplotlib
+seaborn
 joblib
-openpyxl
+Werkzeuggit 
