@@ -9,3 +9,4 @@ Werkzeug
 gunicorn
 mysql-connector-python
 reportlab
+scikit-learn==1.9.0
