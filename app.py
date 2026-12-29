@@ -35,6 +35,12 @@ google = oauth.register(
         "scope": "openid email profile"
     }
 )
+
+print("Google OAuth Configuration:")
+print("Client ID exists:", bool(os.environ.get("GOOGLE_CLIENT_ID")))
+print("Client ID length:", len(os.environ.get("GOOGLE_CLIENT_ID", "")))
+print("Client Secret exists:", bool(os.environ.get("GOOGLE_CLIENT_SECRET")))
+print("Redirect URI:", os.environ.get("GOOGLE_REDIRECT_URI"))
 import os
 import joblib
 
