@@ -197,6 +197,8 @@ CreditGuard Security Team
         server.send_message(msg)
 
 
+
+
 @app.route("/forgot-password", methods=["GET", "POST"])
 def forgot_password():
 
@@ -213,40 +215,40 @@ def forgot_password():
             (email,)
         )
 
-        # Generate OTP
+        if not user:
+            flash("Email address is not registered.")
+            return redirect(url_for("forgot_password"))
+
         otp = str(secrets.randbelow(900000) + 100000)
 
-        session["reset_email"] = email
-        session["otp_hash"] = hashlib.sha256(
-            otp.encode()
-        ).hexdigest()
-        session["otp_expiry"] = time.time() + 300
-        session["otp_attempts"] = 0
-        session["otp_verified"] = False
-        session["otp_sent_at"] = time.time()
+        try:
+            send_reset_otp(email, otp)
 
-        # Send only to registered email
-        if user:
-            try:
-                send_reset_otp(email, otp)
-            except Exception as e:
-                print("OTP Email Error:", e)
-                session.pop("reset_email", None)
-                session.pop("otp_hash", None)
-                session.pop("otp_expiry", None)
-                flash("Unable to send OTP. Check email configuration.")
-                return redirect(url_for("forgot_password"))
+            session["reset_email"] = email
+            session["otp_hash"] = hashlib.sha256(
+                otp.encode()
+            ).hexdigest()
+            session["otp_expiry"] = time.time() + 300
+            session["otp_attempts"] = 0
+            session["otp_verified"] = False
+            session["otp_sent_at"] = time.time()
 
-        return render_template(
-            "forgot_password.html",
-            stage="verify"
-        )
+            flash("OTP sent successfully to your email.")
+
+            return render_template(
+                "forgot_password.html",
+                stage="verify"
+            )
+
+        except Exception as e:
+            print("OTP Email Error:", repr(e))
+            flash("Unable to send OTP. Check SMTP configuration.")
+            return redirect(url_for("forgot_password"))
 
     return render_template(
         "forgot_password.html",
         stage="email"
     )
-
 
 @app.route("/verify-otp", methods=["POST"])
 def verify_otp():
