@@ -2,13 +2,13 @@ import mysql.connector
 import os
 
 def get_db_connection():
-    connection = mysql.connector.connect(
+    return mysql.connector.connect(
         host=os.environ.get("DB_HOST"),
-        port=int(os.environ.get("DB_PORT", 4000)),
         user=os.environ.get("DB_USER"),
         password=os.environ.get("DB_PASSWORD"),
         database=os.environ.get("DB_NAME"),
+        port=int(os.environ.get("DB_PORT", 4000)),
         ssl_ca=os.environ.get("DB_SSL_CA"),
-        ssl_verify_cert=True
+        ssl_verify_cert=True,
+        ssl_verify_identity=True
     )
-    return connection
