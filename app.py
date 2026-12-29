@@ -19,9 +19,21 @@ from email.message import EmailMessage
 
 
 
-app = Flask(__name__, template_folder="Frontend/templates", static_folder="Frontend/static")
+app = Flask(
+    __name__,
+    template_folder="Frontend/templates",
+    static_folder="Frontend/static"
+)
+
 app.secret_key = os.environ["SECRET_KEY"]
 
+app.config.update(
+    SESSION_COOKIE_SECURE=True,
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax"
+)
+
+oauth = OAuth(app)
 oauth = OAuth(app)
 
 google = oauth.register(
