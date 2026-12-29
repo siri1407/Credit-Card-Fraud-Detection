@@ -47,15 +47,31 @@ import joblib
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_DIR = os.path.join(BASE_DIR, "Models")
 
-model = joblib.load(os.path.join(MODEL_DIR, "best_model.pkl"))
-scaler = joblib.load(os.path.join(MODEL_DIR, "fraud_scaler.pkl"))
-anomaly_model = joblib.load(os.path.join(MODEL_DIR, "anomaly_model.pkl"))
+model = None
+scaler = None
+anomaly_model = None
 
-print("Model:", type(model).__name__)
-print("Model classes:", model.classes_)
-print("Model features:", model.n_features_in_)
-print("Scaler features:", scaler.n_features_in_)
-print("Anomaly features:", anomaly_model.n_features_in_)
+
+def load_models():
+
+    global model, scaler, anomaly_model
+
+    if model is None:
+        model = joblib.load(
+            os.path.join(MODEL_DIR, "best_model.pkl")
+        )
+
+    if scaler is None:
+        scaler = joblib.load(
+            os.path.join(MODEL_DIR, "fraud_scaler.pkl")
+        )
+
+    if anomaly_model is None:
+        anomaly_model = joblib.load(
+            os.path.join(MODEL_DIR, "anomaly_model.pkl")
+        )
+
+    return model, scaler, anomaly_model
 
 
 def query_db(sql, params=(), fetch=True, many=False):
@@ -1209,16 +1225,23 @@ def export_pdf():
     return resp
 
 @app.route("/model-performance")
-@roles_required("Admin","Analyst")
+@roles_required("Admin", "Analyst")
 def model_performance():
-    return render_template("model_performance.html",features=getattr(model,"n_features_in_",30),
-        model_name=type(model).__name__,scaler_features=getattr(scaler,"n_features_in_",30))
 
+    load_models()
 
+    return render_template(
+        "model_performance.html",
+        features=getattr(model, "n_features_in_", 30),
+        model_name=type(model).__name__,
+        scaler_features=getattr(scaler, "n_features_in_", 30)
+    )
 
 @app.route("/upload", methods=["GET", "POST"])
 @roles_required("Analyst", "User")
 def upload():
+    global model, scaler, anomaly_model
+    load_models()
     if request.method == "POST":
         file = request.files.get("dataset")
         if not file or not file.filename.lower().endswith(".csv"):
