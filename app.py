@@ -47,31 +47,15 @@ import joblib
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_DIR = os.path.join(BASE_DIR, "Models")
 
-model = None
-scaler = None
-anomaly_model = None
+model = joblib.load(os.path.join(MODEL_DIR, "best_model.pkl"))
+scaler = joblib.load(os.path.join(MODEL_DIR, "fraud_scaler.pkl"))
+anomaly_model = joblib.load(os.path.join(MODEL_DIR, "anomaly_model.pkl"))
 
-
-def load_models():
-
-    global model, scaler, anomaly_model
-
-    if model is None:
-        model = joblib.load(
-            os.path.join(MODEL_DIR, "best_model.pkl")
-        )
-
-    if scaler is None:
-        scaler = joblib.load(
-            os.path.join(MODEL_DIR, "fraud_scaler.pkl")
-        )
-
-    if anomaly_model is None:
-        anomaly_model = joblib.load(
-            os.path.join(MODEL_DIR, "anomaly_model.pkl")
-        )
-
-    return model, scaler, anomaly_model
+print("Model:", type(model).__name__)
+print("Model classes:", model.classes_)
+print("Model features:", model.n_features_in_)
+print("Scaler features:", scaler.n_features_in_)
+print("Anomaly features:", anomaly_model.n_features_in_)
 
 
 def query_db(sql, params=(), fetch=True, many=False):
@@ -175,105 +159,26 @@ def register():
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
-
     if request.method == "POST":
-
-        email = request.form.get("email", "").strip().lower()
-        password = request.form.get("password", "")
-
         user = query_db(
             "SELECT * FROM users WHERE email=%s",
-            (email,)
+            (request.form.get("email", "").lower(),)
         )
 
         if not user or not check_password_hash(
-            user[0][3], password
+            user[0][3], request.form.get("password", "")
         ):
             flash("Invalid email or password.")
-            return render_template("login.html")
-
-        otp = str(secrets.randbelow(900000) + 100000)
-
-        try:
-            send_login_otp(email, otp)
-
+        else:
+            u = user[0]
             session.clear()
-
-            session["pending_login_user_id"] = user[0][0]
-            session["pending_login_username"] = user[0][1]
-            session["pending_login_role"] = str(user[0][4]).capitalize()
-
-            session["login_otp_hash"] = hashlib.sha256(
-                otp.encode()
-            ).hexdigest()
-
-            session["login_otp_expiry"] = time.time() + 300
-            session["login_otp_attempts"] = 0
-
-            flash("Login OTP sent to your registered email.")
-
-            return redirect(url_for("verify_login_otp"))
-
-        except Exception as e:
-            print("Login OTP Error:", repr(e))
-            flash("Unable to send login OTP. Please try again.")
-
+            session.update(
+                user_id=u[0],
+                username=u[1],
+                role=str(u[4]).capitalize()
+            )
+            return redirect(url_for("dashboard"))
     return render_template("login.html")
-
-@app.route("/verify-login-otp", methods=["GET", "POST"])
-def verify_login_otp():
-
-    if "pending_login_user_id" not in session:
-        flash("Please login first.")
-        return redirect(url_for("login"))
-
-    if request.method == "POST":
-
-        if time.time() > session.get("login_otp_expiry", 0):
-            session.clear()
-            flash("OTP expired. Please login again.")
-            return redirect(url_for("login"))
-
-        if session.get("login_otp_attempts", 0) >= 5:
-            session.clear()
-            flash("Too many attempts. Please login again.")
-            return redirect(url_for("login"))
-
-        entered_otp = request.form.get("otp", "").strip()
-
-        entered_hash = hashlib.sha256(
-            entered_otp.encode()
-        ).hexdigest()
-
-        if not hmac.compare_digest(
-            entered_hash,
-            session.get("login_otp_hash", "")
-        ):
-            session["login_otp_attempts"] += 1
-
-            flash("Invalid OTP. Please try again.")
-
-            return render_template("verify_login_otp.html")
-
-        user_id = session["pending_login_user_id"]
-        username = session["pending_login_username"]
-        role = session["pending_login_role"]
-
-        session.clear()
-
-        session.update(
-            user_id=user_id,
-            username=username,
-            role=role
-        )
-
-        log_activity("Logged in with password and 2FA")
-
-        flash("Login successful!")
-
-        return redirect(url_for("dashboard"))
-
-    return render_template("verify_login_otp.html")
 
 
 @app.route("/google-login")
@@ -381,41 +286,7 @@ Regards,
 CreditGuard Security Team
 """)
 
-    with smtplib.SMTP("smtp.gmail.com", 587, timeout=20) as server:
-        server.starttls()
-        server.login(sender_email, sender_password)
-        server.send_message(msg)
-
-
-def send_login_otp(receiver_email, otp):
-
-    sender_email = os.environ.get("SMTP_EMAIL")
-    sender_password = os.environ.get("SMTP_APP_PASSWORD")
-
-    if not sender_email or not sender_password:
-        raise ValueError("Email SMTP configuration is missing.")
-
-    msg = EmailMessage()
-    msg["Subject"] = "CreditGuard - Login Verification OTP"
-    msg["From"] = sender_email
-    msg["To"] = receiver_email
-
-    msg.set_content(f"""
-Hello,
-
-Your CreditGuard login verification OTP is:
-
-{otp}
-
-This OTP is valid for 5 minutes.
-
-Do not share this OTP with anyone.
-
-Regards,
-CreditGuard Security Team
-""")
-
-    with smtplib.SMTP("smtp.gmail.com", 587, timeout=20) as server:
+    with smtplib.SMTP("smtp.gmail.com", 587) as server:
         server.starttls()
         server.login(sender_email, sender_password)
         server.send_message(msg)
@@ -1225,23 +1096,16 @@ def export_pdf():
     return resp
 
 @app.route("/model-performance")
-@roles_required("Admin", "Analyst")
+@roles_required("Admin","Analyst")
 def model_performance():
+    return render_template("model_performance.html",features=getattr(model,"n_features_in_",30),
+        model_name=type(model).__name__,scaler_features=getattr(scaler,"n_features_in_",30))
 
-    load_models()
 
-    return render_template(
-        "model_performance.html",
-        features=getattr(model, "n_features_in_", 30),
-        model_name=type(model).__name__,
-        scaler_features=getattr(scaler, "n_features_in_", 30)
-    )
 
 @app.route("/upload", methods=["GET", "POST"])
 @roles_required("Analyst", "User")
 def upload():
-    global model, scaler, anomaly_model
-    load_models()
     if request.method == "POST":
         file = request.files.get("dataset")
         if not file or not file.filename.lower().endswith(".csv"):
