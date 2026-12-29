@@ -19,21 +19,9 @@ from email.message import EmailMessage
 
 
 
-app = Flask(
-    __name__,
-    template_folder="Frontend/templates",
-    static_folder="Frontend/static"
-)
-
+app = Flask(__name__, template_folder="Frontend/templates", static_folder="Frontend/static")
 app.secret_key = os.environ["SECRET_KEY"]
 
-app.config.update(
-    SESSION_COOKIE_SECURE=True,
-    SESSION_COOKIE_HTTPONLY=True,
-    SESSION_COOKIE_SAMESITE="Lax"
-)
-
-oauth = OAuth(app)
 oauth = OAuth(app)
 
 google = oauth.register(
@@ -190,11 +178,11 @@ def login():
                 role=str(u[4]).capitalize()
             )
             return redirect(url_for("dashboard"))
+        return render_template("login.html")
 
-    return render_template("login.html")
+
 @app.route("/google-login")
 def google_login():
-
     redirect_uri = os.environ.get("GOOGLE_REDIRECT_URI")
 
     if not redirect_uri:
@@ -202,7 +190,6 @@ def google_login():
         return redirect(url_for("login"))
 
     return google.authorize_redirect(redirect_uri)
-
 
 @app.route("/authorize")
 def authorize():
