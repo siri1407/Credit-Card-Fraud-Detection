@@ -8,3 +8,4 @@ joblib
 Werkzeug
 gunicorn
 mysql-connector-python
+reportlab
