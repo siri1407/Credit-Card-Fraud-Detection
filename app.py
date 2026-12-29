@@ -580,10 +580,16 @@ def delete_user(uid):
 
 import math
 
+
 def get_transactions(mine=False, page=1, per_page=100):
     offset = (page - 1) * per_page
+
     if mine:
-        total = query_db("SELECT COUNT(*) FROM transactions WHERE user_id=%s",(session["user_id"],))[0][0]
+        total = query_db(
+            "SELECT COUNT(*) FROM transactions WHERE user_id=%s",
+            (session["user_id"],)
+        )[0][0]
+
         rows = query_db(
             """
             SELECT transaction_id, user_id, amount,
@@ -592,9 +598,15 @@ def get_transactions(mine=False, page=1, per_page=100):
             WHERE user_id=%s
             ORDER BY transaction_id DESC
             LIMIT %s OFFSET %s
-            """,(session["user_id"], per_page, offset) )
+            """,
+            (session["user_id"], per_page, offset)
+        )
+
     else:
-        total = query_db("SELECT COUNT(*) FROM transactions")[0][0]
+        total = query_db(
+            "SELECT COUNT(*) FROM transactions"
+        )[0][0]
+
         rows = query_db(
             """
             SELECT transaction_id, user_id, amount,
@@ -603,12 +615,12 @@ def get_transactions(mine=False, page=1, per_page=100):
             ORDER BY transaction_id DESC
             LIMIT %s OFFSET %s
             """,
-            (per_page, offset))
-        total_pages = max(1, math.ceil(total / per_page))
-        return rows, total, total_pages
+            (per_page, offset)
+        )
 
+    total_pages = max(1, math.ceil(total / per_page))
 
-
+    return rows, total, total_pages
 
 @app.route("/transactions")
 @login_required
@@ -903,12 +915,33 @@ def reports():
     return render_template("reports.html")
 
 
+
 @app.route("/reports/csv")
 @login_required
 def export_csv():
 
     mine = session["role"] == "User"
-    rows, total, total_pages = get_transactions(mine)
+
+    if mine:
+        rows = query_db(
+            """
+            SELECT transaction_id, user_id, amount,
+                   prediction, risk_score, created_at
+            FROM transactions
+            WHERE user_id=%s
+            ORDER BY transaction_id DESC
+            """,
+            (session["user_id"],)
+        )
+    else:
+        rows = query_db(
+            """
+            SELECT transaction_id, user_id, amount,
+                   prediction, risk_score, created_at
+            FROM transactions
+            ORDER BY transaction_id DESC
+            """
+        )
 
     output = io.StringIO()
     writer = csv.writer(output)
@@ -932,6 +965,7 @@ def export_csv():
     resp.headers["Content-Type"] = "text/csv"
 
     return resp
+
 
 
 @app.route("/reports/pdf")
