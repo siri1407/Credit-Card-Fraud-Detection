@@ -178,7 +178,7 @@ def login():
                 role=str(u[4]).capitalize()
             )
             return redirect(url_for("dashboard"))
-        return render_template("login.html")
+    return render_template("login.html")
 
 
 @app.route("/google-login")
