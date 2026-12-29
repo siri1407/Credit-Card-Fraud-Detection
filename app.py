@@ -8,7 +8,9 @@ import joblib, os, io, csv
 from datetime import datetime
 from authlib.integrations.flask_client import OAuth
 
-
+import json
+import urllib.request
+import urllib.error
 import secrets
 import hashlib
 import hmac
@@ -255,32 +257,55 @@ def authorize():
         flash("Google login failed. Please try again.")
         return redirect(url_for("login"))
 
+
 def send_reset_otp(receiver_email, otp):
-    sender_email = os.environ.get("SMTP_EMAIL")
-    sender_password = os.environ.get("SMTP_APP_PASSWORD")
 
-    if not sender_email or not sender_password:
-        raise ValueError("SMTP_EMAIL or SMTP_APP_PASSWORD is missing")
+    api_key = os.environ.get("RESEND_API_KEY")
+    sender_email = os.environ.get("RESEND_FROM_EMAIL")
 
-    msg = EmailMessage()
-    msg["Subject"] = "CreditGuard - Password Reset OTP"
-    msg["From"] = sender_email
-    msg["To"] = receiver_email
+    if not api_key:
+        raise ValueError("RESEND_API_KEY is missing")
 
-    msg.set_content(
-        f"Your CreditGuard password reset OTP is {otp}. "
-        "It is valid for 5 minutes."
+    if not sender_email:
+        raise ValueError("RESEND_FROM_EMAIL is missing")
+
+    payload = {
+        "from": sender_email,
+        "to": [receiver_email],
+        "subject": "CreditGuard - Password Reset OTP",
+        "text": (
+            f"Your CreditGuard password reset OTP is {otp}. "
+            "It is valid for 5 minutes. "
+            "Do not share this OTP with anyone."
+        )
+    }
+
+    data = json.dumps(payload).encode("utf-8")
+
+    req = urllib.request.Request(
+        "https://api.resend.com/emails",
+        data=data,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json"
+        },
+        method="POST"
     )
 
-    with smtplib.SMTP(
-        "smtp.gmail.com", 587, timeout=20
-    ) as server:
-        server.ehlo()
-        server.starttls()
-        server.ehlo()
-        server.login(sender_email, sender_password)
-        server.send_message(msg)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as response:
+            result = json.loads(response.read().decode("utf-8"))
+            print("Resend Email Success:", result)
+            return result
 
+    except urllib.error.HTTPError as e:
+        error = e.read().decode("utf-8")
+        print("Resend API Error:", error)
+        raise Exception(f"Resend email failed: {error}")
+
+    except Exception as e:
+        print("Email Sending Error:", repr(e))
+        raise
 
 
 @app.route("/forgot-password", methods=["GET", "POST"])
