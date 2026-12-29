@@ -6,6 +6,7 @@ import pandas as pd
 import numpy as np
 import joblib, os, io, csv
 from datetime import datetime
+from authlib.integrations.flask_client import OAuth
 
 
 import secrets
@@ -20,6 +21,20 @@ from email.message import EmailMessage
 
 app = Flask(__name__, template_folder="Frontend/templates", static_folder="Frontend/static")
 app.secret_key = os.environ["SECRET_KEY"]
+
+oauth = OAuth(app)
+
+google = oauth.register(
+    name="google",
+    client_id=os.environ.get("GOOGLE_CLIENT_ID"),
+    client_secret=os.environ.get("GOOGLE_CLIENT_SECRET"),
+    server_metadata_url=(
+        "https://accounts.google.com/.well-known/openid-configuration"
+    ),
+    client_kwargs={
+        "scope": "openid email profile"
+    }
+)
 import os
 import joblib
 
@@ -159,6 +174,81 @@ def login():
             return redirect(url_for("dashboard"))
 
     return render_template("login.html")
+@app.route("/google-login")
+def google_login():
+
+    redirect_uri = os.environ.get("GOOGLE_REDIRECT_URI")
+
+    if not redirect_uri:
+        flash("Google login configuration missing.")
+        return redirect(url_for("login"))
+
+    return google.authorize_redirect(redirect_uri)
+
+
+@app.route("/authorize")
+def authorize():
+
+    try:
+        token = google.authorize_access_token()
+        user_info = token.get("userinfo")
+
+        if not user_info:
+            flash("Unable to verify Google account.")
+            return redirect(url_for("login"))
+
+        email = user_info.get("email", "").strip().lower()
+        name = user_info.get("name", "Google User")
+
+        if not email or not user_info.get("email_verified"):
+            flash("Please use a verified Google email.")
+            return redirect(url_for("login"))
+
+        user = query_db(
+            "SELECT * FROM users WHERE email=%s",
+            (email,)
+        )
+
+        if user:
+            u = user[0]
+
+        else:
+            random_password = generate_password_hash(
+                secrets.token_urlsafe(32)
+            )
+
+            query_db(
+                """
+                INSERT INTO users(username,email,password,role)
+                VALUES(%s,%s,%s,'User')
+                """,
+                (name, email, random_password),
+                fetch=False
+            )
+
+            user = query_db(
+                "SELECT * FROM users WHERE email=%s",
+                (email,)
+            )
+
+            u = user[0]
+
+        session.clear()
+
+        session.update(
+            user_id=u[0],
+            username=u[1],
+            role=str(u[4]).capitalize()
+        )
+
+        log_activity("Logged in using Google")
+
+        return redirect(url_for("dashboard"))
+
+    except Exception as e:
+        print("Google Login Error:", repr(e))
+        flash("Google login failed. Please try again.")
+        return redirect(url_for("login"))
 
 def send_reset_otp(receiver_email, otp):
 
