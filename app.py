@@ -916,55 +916,69 @@ def reports():
 
 
 
+
 @app.route("/reports/csv")
 @login_required
 def export_csv():
 
-    mine = session["role"] == "User"
+    try:
+        mine = session["role"] == "User"
 
-    if mine:
-        rows = query_db(
-            """
-            SELECT transaction_id, user_id, amount,
-                   prediction, risk_score, created_at
-            FROM transactions
-            WHERE user_id=%s
-            ORDER BY transaction_id DESC
-            """,
-            (session["user_id"],)
+        if mine:
+            rows = query_db(
+                """
+                SELECT transaction_id, user_id, amount,
+                       prediction, risk_score, created_at
+                FROM transactions
+                WHERE user_id = %s
+                ORDER BY transaction_id DESC
+                """,
+                (session["user_id"],)
+            )
+        else:
+            rows = query_db(
+                """
+                SELECT transaction_id, user_id, amount,
+                       prediction, risk_score, created_at
+                FROM transactions
+                ORDER BY transaction_id DESC
+                """
+            )
+
+        output = io.StringIO()
+        writer = csv.writer(output)
+
+        writer.writerow([
+            "Transaction ID",
+            "User ID",
+            "Amount",
+            "Prediction",
+            "Risk Score",
+            "Created"
+        ])
+
+        for row in rows:
+            writer.writerow([
+                row[0],
+                row[1],
+                row[2],
+                row[3],
+                row[4],
+                str(row[5]) if row[5] else ""
+            ])
+
+        response = make_response(output.getvalue())
+
+        response.headers["Content-Type"] = "text/csv; charset=utf-8"
+        response.headers["Content-Disposition"] = (
+            "attachment; filename=creditguard_report.csv"
         )
-    else:
-        rows = query_db(
-            """
-            SELECT transaction_id, user_id, amount,
-                   prediction, risk_score, created_at
-            FROM transactions
-            ORDER BY transaction_id DESC
-            """
-        )
 
-    output = io.StringIO()
-    writer = csv.writer(output)
+        return response
 
-    writer.writerow([
-        "Transaction ID",
-        "User ID",
-        "Amount",
-        "Prediction",
-        "Risk Score",
-        "Created"
-    ])
-
-    writer.writerows(rows)
-
-    resp = make_response(output.getvalue())
-
-    resp.headers["Content-Disposition"] = (
-        "attachment; filename=creditguard_report.csv"
-    )
-    resp.headers["Content-Type"] = "text/csv"
-
-    return resp
+    except Exception as e:
+        print("CSV DOWNLOAD ERROR:", repr(e))
+        return "Unable to download CSV report.", 500
 
 
 
