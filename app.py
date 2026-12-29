@@ -256,41 +256,30 @@ def authorize():
         return redirect(url_for("login"))
 
 def send_reset_otp(receiver_email, otp):
-
     sender_email = os.environ.get("SMTP_EMAIL")
     sender_password = os.environ.get("SMTP_APP_PASSWORD")
 
     if not sender_email or not sender_password:
-        raise ValueError("Email SMTP configuration is missing.")
+        raise ValueError("SMTP_EMAIL or SMTP_APP_PASSWORD is missing")
 
     msg = EmailMessage()
     msg["Subject"] = "CreditGuard - Password Reset OTP"
     msg["From"] = sender_email
     msg["To"] = receiver_email
 
-    msg.set_content(f"""
-Hello,
+    msg.set_content(
+        f"Your CreditGuard password reset OTP is {otp}. "
+        "It is valid for 5 minutes."
+    )
 
-Your CreditGuard password reset OTP is:
-
-{otp}
-
-This OTP is valid for 5 minutes.
-
-Do not share this OTP with anyone.
-
-If you did not request this password reset,
-please ignore this email.
-
-Regards,
-CreditGuard Security Team
-""")
-
-    with smtplib.SMTP("smtp.gmail.com", 587) as server:
+    with smtplib.SMTP(
+        "smtp.gmail.com", 587, timeout=20
+    ) as server:
+        server.ehlo()
         server.starttls()
+        server.ehlo()
         server.login(sender_email, sender_password)
         server.send_message(msg)
-
 
 
 
