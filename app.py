@@ -288,7 +288,7 @@ def send_reset_otp(receiver_email, otp):
         headers={
     "Authorization": f"Bearer {api_key}",
     "Content-Type": "application/json",
-    "User-Agent": "CreditGuard/1.0",
+    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
     "Accept": "application/json"
 },
         method="POST"
