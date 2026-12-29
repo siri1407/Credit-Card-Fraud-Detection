@@ -1,3 +1,4 @@
+
 import mysql.connector
 import os
 
@@ -10,5 +11,6 @@ def get_db_connection():
         port=int(os.environ.get("DB_PORT", 4000)),
         ssl_ca=os.environ.get("DB_SSL_CA"),
         ssl_verify_cert=True,
-        ssl_verify_identity=True
+        ssl_verify_identity=True,
+        connection_timeout=15
     )

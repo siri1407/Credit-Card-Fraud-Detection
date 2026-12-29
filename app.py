@@ -19,8 +19,7 @@ from email.message import EmailMessage
 
 
 app = Flask(__name__, template_folder="Frontend/templates", static_folder="Frontend/static")
-app.secret_key = os.environ.get("SECRET_KEY", "change-this-creditguard-secret")
-
+app.secret_key = os.environ["SECRET_KEY"]
 import os
 import joblib
 
