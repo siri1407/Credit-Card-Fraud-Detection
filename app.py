@@ -159,26 +159,105 @@ def register():
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
+
     if request.method == "POST":
+
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+
         user = query_db(
             "SELECT * FROM users WHERE email=%s",
-            (request.form.get("email", "").lower(),)
+            (email,)
         )
 
         if not user or not check_password_hash(
-            user[0][3], request.form.get("password", "")
+            user[0][3], password
         ):
             flash("Invalid email or password.")
-        else:
-            u = user[0]
+            return render_template("login.html")
+
+        otp = str(secrets.randbelow(900000) + 100000)
+
+        try:
+            send_login_otp(email, otp)
+
             session.clear()
-            session.update(
-                user_id=u[0],
-                username=u[1],
-                role=str(u[4]).capitalize()
-            )
-            return redirect(url_for("dashboard"))
+
+            session["pending_login_user_id"] = user[0][0]
+            session["pending_login_username"] = user[0][1]
+            session["pending_login_role"] = str(user[0][4]).capitalize()
+
+            session["login_otp_hash"] = hashlib.sha256(
+                otp.encode()
+            ).hexdigest()
+
+            session["login_otp_expiry"] = time.time() + 300
+            session["login_otp_attempts"] = 0
+
+            flash("Login OTP sent to your registered email.")
+
+            return redirect(url_for("verify_login_otp"))
+
+        except Exception as e:
+            print("Login OTP Error:", repr(e))
+            flash("Unable to send login OTP. Please try again.")
+
     return render_template("login.html")
+
+@app.route("/verify-login-otp", methods=["GET", "POST"])
+def verify_login_otp():
+
+    if "pending_login_user_id" not in session:
+        flash("Please login first.")
+        return redirect(url_for("login"))
+
+    if request.method == "POST":
+
+        if time.time() > session.get("login_otp_expiry", 0):
+            session.clear()
+            flash("OTP expired. Please login again.")
+            return redirect(url_for("login"))
+
+        if session.get("login_otp_attempts", 0) >= 5:
+            session.clear()
+            flash("Too many attempts. Please login again.")
+            return redirect(url_for("login"))
+
+        entered_otp = request.form.get("otp", "").strip()
+
+        entered_hash = hashlib.sha256(
+            entered_otp.encode()
+        ).hexdigest()
+
+        if not hmac.compare_digest(
+            entered_hash,
+            session.get("login_otp_hash", "")
+        ):
+            session["login_otp_attempts"] += 1
+
+            flash("Invalid OTP. Please try again.")
+
+            return render_template("verify_login_otp.html")
+
+        user_id = session["pending_login_user_id"]
+        username = session["pending_login_username"]
+        role = session["pending_login_role"]
+
+        session.clear()
+
+        session.update(
+            user_id=user_id,
+            username=username,
+            role=role
+        )
+
+        log_activity("Logged in with password and 2FA")
+
+        flash("Login successful!")
+
+        return redirect(url_for("dashboard"))
+
+    return render_template("verify_login_otp.html")
 
 
 @app.route("/google-login")
@@ -281,6 +360,40 @@ Do not share this OTP with anyone.
 
 If you did not request this password reset,
 please ignore this email.
+
+Regards,
+CreditGuard Security Team
+""")
+
+    with smtplib.SMTP("smtp.gmail.com", 587) as server:
+        server.starttls()
+        server.login(sender_email, sender_password)
+        server.send_message(msg)
+
+
+def send_login_otp(receiver_email, otp):
+
+    sender_email = os.environ.get("SMTP_EMAIL")
+    sender_password = os.environ.get("SMTP_APP_PASSWORD")
+
+    if not sender_email or not sender_password:
+        raise ValueError("Email SMTP configuration is missing.")
+
+    msg = EmailMessage()
+    msg["Subject"] = "CreditGuard - Login Verification OTP"
+    msg["From"] = sender_email
+    msg["To"] = receiver_email
+
+    msg.set_content(f"""
+Hello,
+
+Your CreditGuard login verification OTP is:
+
+{otp}
+
+This OTP is valid for 5 minutes.
+
+Do not share this OTP with anyone.
 
 Regards,
 CreditGuard Security Team
