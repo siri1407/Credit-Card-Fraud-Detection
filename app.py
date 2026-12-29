@@ -286,9 +286,11 @@ def send_reset_otp(receiver_email, otp):
         "https://api.resend.com/emails",
         data=data,
         headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json"
-        },
+    "Authorization": f"Bearer {api_key}",
+    "Content-Type": "application/json",
+    "User-Agent": "CreditGuard/1.0",
+    "Accept": "application/json"
+},
         method="POST"
     )
 
