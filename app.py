@@ -381,7 +381,7 @@ Regards,
 CreditGuard Security Team
 """)
 
-    with smtplib.SMTP("smtp.gmail.com", 587) as server:
+    with smtplib.SMTP("smtp.gmail.com", 587, timeout=20) as server:
         server.starttls()
         server.login(sender_email, sender_password)
         server.send_message(msg)
@@ -415,7 +415,7 @@ Regards,
 CreditGuard Security Team
 """)
 
-    with smtplib.SMTP("smtp.gmail.com", 587) as server:
+    with smtplib.SMTP("smtp.gmail.com", 587, timeout=20) as server:
         server.starttls()
         server.login(sender_email, sender_password)
         server.send_message(msg)
