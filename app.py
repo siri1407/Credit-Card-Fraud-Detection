@@ -17,6 +17,10 @@ import hmac
 import smtplib
 import time
 
+import pyotp
+import qrcode
+import base64
+
 from email.message import EmailMessage
 
 
@@ -135,6 +139,44 @@ def role_home():
     return {"Admin":"admin_dashboard", 
             "Analyst":"analyst_dashboard", 
             "User":"user_dashboard"}.get(role, "login")
+def start_2fa(user, method="normal"):
+    session.clear()
+
+    session["pending_2fa_user_id"] = user[0]
+    session["pending_login_method"] = method
+
+    if user[6]:
+        return redirect(url_for("two_factor_verify"))
+
+    if not user[5]:
+        secret = pyotp.random_base32()
+
+        query_db(
+            "UPDATE users SET totp_secret=%s WHERE user_id=%s",
+            (secret, user[0]),
+            fetch=False
+        )
+
+    return redirect(url_for("two_factor_setup"))
+
+
+def complete_2fa_login(user):
+    method = session.get("pending_login_method", "normal")
+
+    session.clear()
+
+    session.update(
+        user_id=user[0],
+        username=user[1],
+        role=str(user[4]).capitalize()
+    )
+
+    if method == "google":
+        log_activity("Logged in using Google")
+    else:
+        log_activity("Logged in using password")
+
+    return redirect(url_for("dashboard"))
 @app.route("/")
 def home():
     return render_template("home.html")
@@ -161,27 +203,28 @@ def register():
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
+
     if request.method == "POST":
+
         user = query_db(
-            "SELECT * FROM users WHERE email=%s",
-            (request.form.get("email", "").lower(),)
+            """
+            SELECT user_id, username, email, password,
+                   role, totp_secret, totp_enabled
+            FROM users WHERE email=%s
+            """,
+            (request.form.get("email", "").strip().lower(),)
         )
 
         if not user or not check_password_hash(
-            user[0][3], request.form.get("password", "")
+            user[0][3],
+            request.form.get("password", "")
         ):
             flash("Invalid email or password.")
-        else:
-            u = user[0]
-            session.clear()
-            session.update(
-                user_id=u[0],
-                username=u[1],
-                role=str(u[4]).capitalize()
-            )
-            return redirect(url_for("dashboard"))
-    return render_template("login.html")
 
+        else:
+            return start_2fa(user[0], "normal")
+
+    return render_template("login.html")
 
 @app.route("/google-login")
 def google_login():
@@ -240,22 +283,135 @@ def authorize():
 
             u = user[0]
 
-        session.clear()
+        u = query_db(
+            """
+            SELECT user_id, username, email, password,
+                role, totp_secret, totp_enabled
+            FROM users WHERE user_id=%s
+            """,
+            (u[0],)
+        )[0]
 
-        session.update(
-            user_id=u[0],
-            username=u[1],
-            role=str(u[4]).capitalize()
-        )
-
-        log_activity("Logged in using Google")
-
-        return redirect(url_for("dashboard"))
+        return start_2fa(u, "google")
 
     except Exception as e:
         print("Google Login Error:", repr(e))
         flash("Google login failed. Please try again.")
         return redirect(url_for("login"))
+# ==============================
+# TWO FACTOR AUTHENTICATION
+# ==============================
+
+@app.route("/2fa/setup")
+def two_factor_setup():
+
+    uid = session.get("pending_2fa_user_id")
+
+    if not uid:
+        return redirect(url_for("login"))
+
+    user = query_db(
+        "SELECT username, email, totp_secret FROM users WHERE user_id=%s",
+        (uid,)
+    )
+
+    if not user or not user[0][2]:
+        return redirect(url_for("login"))
+
+    username, email, secret = user[0]
+
+    totp = pyotp.TOTP(secret)
+
+    uri = totp.provisioning_uri(
+        name=email,
+        issuer_name="CreditGuard"
+    )
+
+    qr = qrcode.make(uri)
+
+    buffer = io.BytesIO()
+    qr.save(buffer, format="PNG")
+
+    qr_image = base64.b64encode(
+        buffer.getvalue()
+    ).decode("utf-8")
+
+    return render_template(
+        "2fa_setup.html",
+        qr_image=qr_image
+    )
+
+
+@app.route("/2fa/confirm", methods=["POST"])
+def two_factor_confirm():
+
+    uid = session.get("pending_2fa_user_id")
+
+    if not uid:
+        return redirect(url_for("login"))
+
+    user = query_db(
+        """
+        SELECT user_id, username, email, password,
+               role, totp_secret, totp_enabled
+        FROM users WHERE user_id=%s
+        """,
+        (uid,)
+    )
+
+    if not user or not user[0][5]:
+        flash("2FA setup failed.")
+        return redirect(url_for("login"))
+
+    code = request.form.get("code", "").strip()
+
+    if not pyotp.TOTP(user[0][5]).verify(
+        code, valid_window=1
+    ):
+        flash("Invalid authenticator code. Try again.")
+        return redirect(url_for("two_factor_setup"))
+
+    query_db(
+        "UPDATE users SET totp_enabled=1 WHERE user_id=%s",
+        (uid,),
+        fetch=False
+    )
+
+    return complete_2fa_login(user[0])
+
+
+@app.route("/2fa/verify", methods=["GET", "POST"])
+def two_factor_verify():
+
+    uid = session.get("pending_2fa_user_id")
+
+    if not uid:
+        return redirect(url_for("login"))
+
+    user = query_db(
+        """
+        SELECT user_id, username, email, password,
+               role, totp_secret, totp_enabled
+        FROM users WHERE user_id=%s
+        """,
+        (uid,)
+    )
+
+    if not user or not user[0][5] or not user[0][6]:
+        return redirect(url_for("two_factor_setup"))
+
+    if request.method == "POST":
+
+        code = request.form.get("code", "").strip()
+
+        if pyotp.TOTP(user[0][5]).verify(
+            code, valid_window=1
+        ):
+            return complete_2fa_login(user[0])
+
+        flash("Invalid authentication code.")
+
+    return render_template("2fa_verify.html")
 
 
 def send_reset_otp(receiver_email, otp):

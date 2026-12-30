@@ -1,0 +1,38 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>CreditGuard - Setup 2FA</title>
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/auth.css') }}">
+</head>
+<body>
+<div class="container">
+    <div class="right-section">
+        <h2>Setup Two-Factor Authentication</h2>
+        <p>Scan this QR code using Google Authenticator.</p>
+
+        <img src="data:image/png;base64,{{ qr_image }}"
+             alt="2FA QR Code"
+             width="220">
+
+        <form method="POST"
+              action="{{ url_for('two_factor_confirm') }}">
+
+            <label>Enter 6-digit authentication code</label>
+            <input type="text" name="code"
+                   maxlength="6" pattern="[0-9]{6}"
+                   inputmode="numeric" required>
+
+            <button type="submit">Verify and Enable 2FA</button>
+        </form>
+
+        {% with messages = get_flashed_messages() %}
+            {% for message in messages %}
+                <p>{{ message }}</p>
+            {% endfor %}
+        {% endwith %}
+    </div>
+</div>
+</body>
+</html>

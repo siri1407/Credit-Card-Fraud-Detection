@@ -12,3 +12,5 @@ mysql-connector-python
 reportlab
 Authlib
 requests
+pyotp
+qrcode[pil]
